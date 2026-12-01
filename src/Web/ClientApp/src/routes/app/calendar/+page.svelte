@@ -24,8 +24,8 @@
     const DEFAULT_START_HOUR = 8;
     const DEFAULT_END_HOUR = 23;
 
-    let scope = $state<TimetableScope>("mine");
-    let view = $state<View>("day");
+    let scope = $state<TimetableScope>("club");
+    let view = $state<View>("week");
     let date = $state(new Date());
 
     let events = $state<TimetableEvent[]>([]);
@@ -125,6 +125,7 @@
         Performance: "Выступление",
         Personal: "Личное событие",
         External: "Яндекс.Календарь",
+        Room: "Кинозал",
     };
 
     const statusLabel: Record<string, string> = {

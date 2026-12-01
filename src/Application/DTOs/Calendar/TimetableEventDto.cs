@@ -17,7 +17,10 @@ public enum TimetableEventKind
     Personal,
 
     /// <summary>Событие из Яндекс.Календаря пользователя.</summary>
-    External
+    External,
+
+    /// <summary>Занятость кинозала: событие из календаря зала (в т.ч. слоты роуди).</summary>
+    Room
 }
 
 /// <summary>
@@ -61,6 +64,6 @@ public enum TimetableScope
     /// <summary>Мои события: личные, репетиции моих песен, мой Яндекс.Календарь.</summary>
     Mine,
 
-    /// <summary>Все события музклуба: репетиции и выступления.</summary>
+    /// <summary>Все события музклуба: репетиции, выступления и занятость кинозала.</summary>
     Club
 }

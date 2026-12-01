@@ -1,5 +1,5 @@
 export type TimetableEventKind =
-    "Rehearsal" | "Performance" | "Personal" | "External";
+    "Rehearsal" | "Performance" | "Personal" | "External" | "Room";
 
 export type TimetableEvent = {
     id: string;

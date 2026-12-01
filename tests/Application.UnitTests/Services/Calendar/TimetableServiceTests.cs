@@ -28,6 +28,7 @@ public class TimetableServiceTests
     private Mock<ICalendarEventRepository> _events = null!;
     private Mock<IRehearsalBookingRepository> _bookings = null!;
     private Mock<IExternalScheduleProvider> _external = null!;
+    private Mock<IRoomScheduleProvider> _room = null!;
     private TimetableService _service = null!;
 
     [SetUp]
@@ -57,8 +58,13 @@ public class TimetableServiceTests
         _external.Setup(p => p.GetUserEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
             It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
+        _room = new Mock<IRoomScheduleProvider>();
+        _room.SetupGet(p => p.IsConfigured).Returns(false);
+        _room.Setup(p => p.GetRoomEventsAsync(It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
         _service = new TimetableService(_events.Object, _bookings.Object, assignments.Object, songs.Object,
-            users.Object, _external.Object, NullLogger<TimetableService>.Instance);
+            users.Object, _external.Object, _room.Object, NullLogger<TimetableService>.Instance);
     }
 
     private RehearsalBooking Booking(Guid? songId, long requester = 1, Guid? roadie = null, int dayOffset = 1)
@@ -126,6 +132,30 @@ public class TimetableServiceTests
         var result = await _service.GetTimetableAsync(_user.Id, TimetableScope.Mine, From, To);
 
         result.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Club_IncludesRoomOccupancyAndSkipsSyncedBookings()
+    {
+        var booking = Booking(_mySongId);
+        _bookings.Setup(r => r.GetActiveInRangeAsync(From, To, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([booking]);
+        _room.SetupGet(p => p.IsConfigured).Returns(true);
+        _room.Setup(p => p.GetRoomEventsAsync(From, To, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                // Синхронизированная бронь бота — не дублируем
+                new ExternalScheduleEvent(booking.ScheduledAt.ToString(), booking.ScheduledAt,
+                    booking.ScheduledAt.AddMinutes(80)),
+                new ExternalScheduleEvent("SLOT с Ильёй", From.AddHours(14), From.AddHours(16)),
+                new ExternalScheduleEvent("BUSY", From.AddHours(10), From.AddHours(11)),
+                new ExternalScheduleEvent(null, From.AddHours(20), From.AddHours(21))
+            ]);
+
+        var result = await _service.GetTimetableAsync(_user.Id, TimetableScope.Club, From, To);
+
+        var room = result.Where(e => e.Kind == TimetableEventKind.Room).ToList();
+        room.Select(e => e.Title).ShouldBe(["Слот роуди", "BUSY", "Занято"], true);
+        room.ShouldAllBe(e => e.Location == "Кинотеатр");
     }
 
     [Test]

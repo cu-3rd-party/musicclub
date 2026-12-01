@@ -29,6 +29,7 @@ public class TimetableService(
     ISongRepository songRepository,
     IApplicationUserRepository userRepository,
     IExternalScheduleProvider externalScheduleProvider,
+    IRoomScheduleProvider roomScheduleProvider,
     ILogger<TimetableService> logger) : ITimetableService
 {
     /// <summary>
@@ -99,6 +100,9 @@ public class TimetableService(
         var bookings = await bookingRepository.GetActiveInRangeAsync(from, to, ct);
         result.AddRange(await MapBookingsAsync(bookings, ct));
 
+        // Занятость кинозала из Яндекс.Календаря зала (дублирует календарь musicscheduler)
+        result.AddRange(await GetRoomEventsAsync(from, to, result, ct));
+
         // События треклистов копируются каждому участнику — схлопываем по источнику
         var clubEvents = await eventRepository.GetActiveClubEventsAsync(from.UtcDateTime, to.UtcDateTime, ct);
         result.AddRange(clubEvents
@@ -168,6 +172,51 @@ public class TimetableService(
                 StartAt = e.Start,
                 EndAt = e.End,
                 Kind = TimetableEventKind.External
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// События календаря кинозала: репетиции из scheduler, BUSY и слоты роуди.
+    /// Брони бота синхронизируются в тот же календарь — совпадающие по времени события пропускаем.
+    /// </summary>
+    private async Task<List<TimetableEventDto>> GetRoomEventsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        IReadOnlyCollection<TimetableEventDto> known,
+        CancellationToken ct)
+    {
+        if (!roomScheduleProvider.IsConfigured)
+            return [];
+
+        IReadOnlyList<ExternalScheduleEvent> events;
+        try
+        {
+            events = await roomScheduleProvider.GetRoomEventsAsync(from, to, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Календарь зала недоступен — показываем хотя бы брони бота
+            logger.LogWarning(ex, "Не удалось получить календарь кинозала");
+            return [];
+        }
+
+        return events
+            .Where(e => !known.Any(k => k.StartAt == e.Start && k.EndAt == e.End))
+            .Select(e =>
+            {
+                var title = e.Title?.Trim() ?? "";
+                return new TimetableEventDto
+                {
+                    Id = $"room:{e.Start.ToUnixTimeSeconds()}:{e.End.ToUnixTimeSeconds()}:{title}",
+                    Title = title.Contains("slot", StringComparison.OrdinalIgnoreCase)
+                        ? "Слот роуди"
+                        : title.Length > 0 ? title : "Занято",
+                    StartAt = e.Start,
+                    EndAt = e.End,
+                    Kind = TimetableEventKind.Room,
+                    Location = "Кинотеатр"
+                };
             })
             .ToList();
     }

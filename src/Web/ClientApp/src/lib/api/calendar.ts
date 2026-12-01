@@ -100,7 +100,7 @@ export interface TimetableEventDto {
     title: string;
     startAt: string;
     endAt: string;
-    kind: "Rehearsal" | "Performance" | "Personal" | "External";
+    kind: "Rehearsal" | "Performance" | "Personal" | "External" | "Room";
     location?: string | null;
     songId?: string | null;
     status?: string | null;

@@ -78,7 +78,7 @@ public static partial class Calendar
     [EndpointSummary("Get timetable events")]
     [EndpointDescription(
         "scope=mine — личные события, репетиции моих песен и мой Яндекс.Календарь; " +
-        "scope=club — все репетиции и выступления музклуба. Интервал [from, to) не длиннее 42 дней.")]
+        "scope=club — все репетиции и выступления музклуба и занятость кинозала. Интервал [from, to) не длиннее 42 дней.")]
     private static async Task<Results<Ok<List<TimetableEventDto>>, ProblemHttpResult>> GetTimetable(
         ClaimsPrincipal claimsPrincipal,
         ITimetableService service,

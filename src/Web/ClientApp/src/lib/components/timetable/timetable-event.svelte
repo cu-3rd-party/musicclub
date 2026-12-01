@@ -34,6 +34,7 @@
         Personal: "bg-sky-600 text-white",
         External:
             "border border-dashed border-muted-foreground/40 bg-muted text-muted-foreground",
+        Room: "bg-zinc-600 text-zinc-100",
     };
 
     const timeFormatter = new Intl.DateTimeFormat("ru-RU", {
