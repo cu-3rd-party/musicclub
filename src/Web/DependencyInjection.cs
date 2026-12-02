@@ -62,6 +62,7 @@ public static class DependencyInjection
         builder.Services.AddHostedService<CalendarSyncBackfillHostedService>();
         builder.Services.AddHostedService<YandexLoginBackfillHostedService>();
         builder.Services.AddHostedService<RehearsalReportHostedService>();
+        builder.Services.AddHostedService<RehearsalConflictHostedService>();
     }
 
     /// <summary>

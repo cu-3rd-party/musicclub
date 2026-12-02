@@ -85,6 +85,16 @@ public class ApplicationDbContext : DbContext
         get { return Set<RehearsalBooking>(); }
     }
 
+    public DbSet<RoomBusySlot> RoomBusySlots
+    {
+        get { return Set<RoomBusySlot>(); }
+    }
+
+    public DbSet<RehearsalConflictNotification> RehearsalConflictNotifications
+    {
+        get { return Set<RehearsalConflictNotification>(); }
+    }
+
     public DbSet<CalendarEvent> CalendarEvents
     {
         get { return Set<CalendarEvent>(); }

@@ -105,6 +105,10 @@ public static class DependencyInjection
         builder.Services.AddScoped<IRehearsalBookingRepository, RehearsalBookingRepository>();
         builder.Services.AddScoped<IYandexLoginGuessRepository, YandexLoginGuessRepository>();
         builder.Services.AddScoped<IRehearsalReportRepository, RehearsalReportRepository>();
+        builder.Services.AddScoped<IRoomBusySlotRepository, RoomBusySlotRepository>();
+        builder.Services.AddScoped<IRehearsalConflictNotificationRepository, RehearsalConflictNotificationRepository>();
+        builder.Services.AddScoped<RoomBusySlotService>();
+        builder.Services.AddScoped<IRoomBusySlotService>(sp => sp.GetRequiredService<RoomBusySlotService>());
         builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         builder.Services.AddScoped<ApplicationDbContextInitialiser>();
@@ -127,7 +131,11 @@ public static class DependencyInjection
         // Расписание зала из ICS-экспорта — не зависит от провайдера и cookies
         builder.Services.AddHttpClient(YandexIcsRoomScheduleProvider.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(15));
-        builder.Services.AddScoped<IRoomScheduleProvider, YandexIcsRoomScheduleProvider>();
+        builder.Services.AddScoped<YandexIcsRoomScheduleProvider>();
+        builder.Services.AddScoped<BusySlotSyncingRoomScheduleProvider>();
+        // Декоратор: каждый запрос расписания зала обновляет кэш BUSY-слотов
+        builder.Services.AddScoped<IRoomScheduleProvider>(sp =>
+            sp.GetRequiredService<BusySlotSyncingRoomScheduleProvider>());
 
         // Playwright для обновления cookies Яндекс.Календаря
         builder.Services.AddSingleton<IYandexCookieRefresher, YandexCookieRefresher>();

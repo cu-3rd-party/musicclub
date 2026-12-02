@@ -25,6 +25,8 @@ public class BotRehearsalCommandsHandler(
     ISongRepository songRepository,
     ISongTopicRepository songTopicRepository,
     IDayScheduleService dayScheduleService,
+    IRoomBusySlotService roomBusySlotService,
+    IRoomScheduleProvider roomScheduleProvider,
     ITelegramBotClient botClient,
     IRehearsalBookingRepository bookingRepository,
     IApplicationUserRepository userRepository,
@@ -36,6 +38,15 @@ public class BotRehearsalCommandsHandler(
     private const int DefaultDurationMinutes = 80;
     private const int MinSlotMinutes = 60;
     private const int SlotsDays = 7;
+
+    /// <summary>
+    /// Предупреждение, что во время брони кинозвал занят (системный календарь, событие BUSY).
+    /// Зал можно занять осознанно — тогда репетиция пройдёт в аудиториях.
+    /// </summary>
+    public const string RoomBusyWarning = "😳😳 Во время репетиции кинозвал будет занят!! 😳😳";
+
+    /// <summary>Горизонт синка кэша слотов (чуть больше горизонта бронирования 60 дней).</summary>
+    private const int BusyCacheDays = 62;
 
     private static readonly Regex MentionRegex = new(@"@?([A-Za-z0-9_]{3,})", RegexOptions.Compiled);
 
@@ -290,6 +301,7 @@ public class BotRehearsalCommandsHandler(
             $"📅 {FormatBookingRange(booking)}\n" +
             $"🎵 {Html(song.Title)} — {Html(song.Artist)}\n" +
             $"👤 {Mention(user)}\n\n" +
+            $"{await BuildBusyConflictLineAsync(booking, ct)}" +
             $"Отменить: <code>/cancel {FormatMsk(booking.ScheduledAt)}</code>");
     }
 
@@ -354,6 +366,7 @@ public class BotRehearsalCommandsHandler(
             $"📅 {FormatBookingRange(booking)}\n" +
             $"🎵 {Html(song.Title)} — {Html(song.Artist)}\n" +
             $"👤 {Mention(user)}\n\n" +
+            $"{await BuildBusyConflictLineAsync(booking, ct)}" +
             $"⏳ Ждёт подтверждения.{roadieMention}{approverPings}",
             messageThreadId: message.MessageThreadId,
             parseMode: ParseMode.Html,
@@ -561,6 +574,36 @@ public class BotRehearsalCommandsHandler(
     {
         var quarter = TimeSpan.FromMinutes(15).Ticks;
         return new DateTimeOffset((value.UtcTicks + quarter - 1) / quarter * quarter, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Строка предупреждения о занятости кинозвала для ответа на /take, либо пустая строка.
+    /// Перед lookup синхронизируем кэш слотов из реального календаря (один запрос к Яндексу).
+    /// </summary>
+    private async Task<string> BuildBusyConflictLineAsync(RehearsalBooking booking, CancellationToken ct)
+    {
+        try
+        {
+            if (roomScheduleProvider.IsConfigured)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var events = await roomScheduleProvider.GetRoomEventsAsync(
+                    now, now.AddDays(BusyCacheDays), ct);
+                await roomBusySlotService.ReplaceCacheAsync(events, ct);
+            }
+
+            var conflicts = await roomBusySlotService.GetOverlappingAsync(
+                booking.ScheduledAt,
+                booking.ScheduledAt.AddMinutes(booking.DurationMinutes),
+                ct);
+
+            return conflicts.Count > 0 ? $"<b>{RoomBusyWarning}</b>\n" : "";
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Не удалось проверить пересечение брони {BookingId} с BUSY-слотами", booking.Id);
+            return "";
+        }
     }
 
     private static string FormatMsk(DateTimeOffset value)

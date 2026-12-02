@@ -610,6 +610,30 @@ namespace CuMusicClub.Infrastructure.Data.Migrations
                     b.ToTable("rehearsal_booking", (string)null);
                 });
 
+            modelBuilder.Entity("CuMusicClub.Domain.Entities.RehearsalConflictNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.Property<DateTimeOffset>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notified_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique()
+                        .HasDatabaseName("rehearsal_conflict_notification_booking_unique");
+
+                    b.ToTable("rehearsal_conflict_notification", (string)null);
+                });
+
             modelBuilder.Entity("CuMusicClub.Domain.Entities.RehearsalReport", b =>
                 {
                     b.Property<Guid>("Id")
@@ -647,6 +671,39 @@ namespace CuMusicClub.Infrastructure.Data.Migrations
                         .HasDatabaseName("rehearsal_report_period_unique");
 
                     b.ToTable("rehearsal_report", (string)null);
+                });
+
+            modelBuilder.Entity("CuMusicClub.Domain.Entities.RoomBusySlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("EndAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("end_at");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<DateTimeOffset>("StartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("start_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartAt", "EndAt")
+                        .HasDatabaseName("idx_room_busy_slot_range");
+
+                    b.ToTable("room_busy_slot", (string)null);
                 });
 
             modelBuilder.Entity("CuMusicClub.Domain.Entities.RehearsalReportDelivery", b =>
@@ -1314,6 +1371,17 @@ namespace CuMusicClub.Infrastructure.Data.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Song");
+                });
+
+            modelBuilder.Entity("CuMusicClub.Domain.Entities.RehearsalConflictNotification", b =>
+                {
+                    b.HasOne("CuMusicClub.Domain.Entities.RehearsalBooking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
                 });
 
             modelBuilder.Entity("CuMusicClub.Domain.Entities.Song", b =>
