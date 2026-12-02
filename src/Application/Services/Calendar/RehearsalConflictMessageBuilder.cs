@@ -11,9 +11,10 @@ namespace CuMusicClub.Application.Services.Calendar;
 public static class RehearsalConflictMessageBuilder
 {
     /// <summary>
-    /// Анимированная кастомная эмодзи «смущённое лицо» (fallback — юникодное 😳).
+    /// Эмодзи предупреждения. Кастомную анимированную (4988169623095476855) пока не отправляем:
+    /// бот без Fragment-юзернейма не может слать custom_emoji — остаётся юникодный фолбэк.
     /// </summary>
-    public const string SurprisedEmojiHtml = "<tg-emoji emoji-id=\"4988169623095476855\">😳</tg-emoji>";
+    public const string SurprisedEmojiHtml = "😳";
 
     /// <summary>
     /// «😳😳 Во время репетиции 3.12.2026 (чт) 19:00-20:20 кинозвал будет занят!! 😳😳»
