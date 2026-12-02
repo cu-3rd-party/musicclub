@@ -31,6 +31,7 @@ public sealed class RehearsalConflictHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
+        logger.LogInformation("Rehearsal conflict scanner started (delay {Delay})", StartupDelay);
         await Task.Delay(StartupDelay, cancellationToken);
 
         using var timer = new PeriodicTimer(Interval);
@@ -68,9 +69,11 @@ public sealed class RehearsalConflictHostedService(
 
         // 1. Синхронизация BUSY-слотов из реального календаря
         var now = DateTimeOffset.UtcNow;
+        logger.LogInformation("Rehearsal conflict scan: room configured={Configured}", roomScheduleProvider.IsConfigured);
         if (roomScheduleProvider.IsConfigured)
         {
             var events = await roomScheduleProvider.GetRoomEventsAsync(now, now.AddDays(ScanDays), cancellationToken);
+            logger.LogInformation("Rehearsal conflict scan: fetched {Count} room events", events.Count);
             await roomBusySlotService.ReplaceCacheAsync(events, cancellationToken);
         }
         else
