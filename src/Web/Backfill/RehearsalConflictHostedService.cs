@@ -31,9 +31,11 @@ public sealed class RehearsalConflictHostedService(
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
-        logger.LogInformation("Rehearsal conflict scanner started (delay {Delay})", StartupDelay);
+        var infraLocation = typeof(CuMusicClub.Infrastructure.Data.ApplicationDbContext).Assembly.Location;
+        logger.LogInformation("Rehearsal conflict scanner started (infra dll: {Dll})", infraLocation);
         await Task.Delay(StartupDelay, cancellationToken);
 
+        logger.LogInformation("Rehearsal conflict scanner: delay done, starting scan loop");
         using var timer = new PeriodicTimer(Interval);
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -58,6 +60,7 @@ public sealed class RehearsalConflictHostedService(
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
+        logger.LogInformation("Rehearsal conflict scan: scope created");
 
         var roomScheduleProvider = scope.ServiceProvider.GetRequiredService<IRoomScheduleProvider>();
         var roomBusySlotService = scope.ServiceProvider.GetRequiredService<IRoomBusySlotService>();

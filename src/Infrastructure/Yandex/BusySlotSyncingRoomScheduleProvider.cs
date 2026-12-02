@@ -1,13 +1,14 @@
+using CuMusicClub.Application.Services.Calendar;
 using Microsoft.Extensions.Logging;
 
-namespace CuMusicClub.Application.Services.Calendar;
+namespace CuMusicClub.Infrastructure.Yandex;
 
 /// <summary>
 /// Декоратор IRoomScheduleProvider: после каждого реального запроса расписания зала
 /// обновляет кэш BUSY-слотов (RoomBusySlotService.ReplaceCacheAsync) — Яндекс не дёргается второй раз.
 /// </summary>
 public class BusySlotSyncingRoomScheduleProvider(
-    IRoomScheduleProvider inner,
+    YandexIcsRoomScheduleProvider inner,
     RoomBusySlotService busySlotService,
     ILogger<BusySlotSyncingRoomScheduleProvider> logger) : IRoomScheduleProvider
 {

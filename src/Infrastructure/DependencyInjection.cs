@@ -132,10 +132,9 @@ public static class DependencyInjection
         builder.Services.AddHttpClient(YandexIcsRoomScheduleProvider.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(15));
         builder.Services.AddScoped<YandexIcsRoomScheduleProvider>();
-        builder.Services.AddScoped<BusySlotSyncingRoomScheduleProvider>();
-        // Декоратор: каждый запрос расписания зала обновляет кэш BUSY-слотов
-        builder.Services.AddScoped<IRoomScheduleProvider>(sp =>
-            sp.GetRequiredService<BusySlotSyncingRoomScheduleProvider>());
+        // Декоратор: каждый запрос расписания зала обновляет кэш BUSY-слотов.
+        // ВАЖНО: inner — конкретный тип (не IRoomScheduleProvider), иначе цикл в DI-резолве.
+        builder.Services.AddScoped<IRoomScheduleProvider, BusySlotSyncingRoomScheduleProvider>();
 
         // Playwright для обновления cookies Яндекс.Календаря
         builder.Services.AddSingleton<IYandexCookieRefresher, YandexCookieRefresher>();
