@@ -37,7 +37,7 @@ jobs:
   test:
     name: Run tests
     # Метка раннеров с dockerd; полный образ catthehacker — на «голых» ubuntu-latest может не оказаться dotnet-зависимостей
-    runs-on: homelab-docker
+    runs-on: musicclub-ci
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
     timeout-minutes: 25
@@ -124,7 +124,7 @@ jobs:
     name: Build and push ${{ matrix.image }} image
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    runs-on: homelab-docker
+    runs-on: musicclub-ci
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
     timeout-minutes: 30
@@ -161,7 +161,7 @@ jobs:
   deploy-dev:
     name: Deploy to dev
     needs: build
-    runs-on: homelab-docker
+    runs-on: musicclub-ci
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
     timeout-minutes: 15
@@ -190,7 +190,7 @@ jobs:
     name: Deploy to prod
     needs: deploy-dev
     if: github.event_name == 'workflow_dispatch' && (inputs.deploy_prod == true || inputs.deploy_prod == 'true')
-    runs-on: homelab-docker
+    runs-on: musicclub-ci
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
     timeout-minutes: 15
