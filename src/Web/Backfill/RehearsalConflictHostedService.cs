@@ -69,6 +69,7 @@ public sealed class RehearsalConflictHostedService(
         var songRoleAssignmentRepository = scope.ServiceProvider.GetRequiredService<ISongRoleAssignmentRepository>();
         var userRepository = scope.ServiceProvider.GetRequiredService<IApplicationUserRepository>();
         var telegramChatService = scope.ServiceProvider.GetRequiredService<ITelegramChatService>();
+        var songTopicRepository = scope.ServiceProvider.GetRequiredService<ISongTopicRepository>();
 
         // 1. Синхронизация BUSY-слотов из реального календаря
         var now = DateTimeOffset.UtcNow;
@@ -115,7 +116,14 @@ public sealed class RehearsalConflictHostedService(
 
             try
             {
-                await telegramChatService.SendGeneralMessage(message, cancellationToken);
+                // Уведомляем в топике песни; без топика — в общий чат
+                var topic = booking.SongId is { } songId
+                    ? await songTopicRepository.FindBySongIdAsync(songId, cancellationToken)
+                    : null;
+                if (topic != null)
+                    await telegramChatService.SendTopicMessage(topic.TopicId, message, cancellationToken);
+                else
+                    await telegramChatService.SendGeneralMessage(message, cancellationToken);
             }
             catch (Exception ex)
             {
