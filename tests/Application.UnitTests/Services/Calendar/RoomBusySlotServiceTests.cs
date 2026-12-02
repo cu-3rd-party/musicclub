@@ -106,7 +106,9 @@ public class RehearsalConflictMessageTests
         var message = RehearsalConflictMessageBuilder.Build(booking, [42]);
 
         message.ShouldContain(
-            "😳😳 Во время репетиции 3.12.2026 (чт) 19:00-20:20 кинозвал будет занят!! 😳😳");
+            $"{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}" +
+            " Во время репетиции 3.12.2026 (чт) 19:00-20:20 кинозвал будет занят!! " +
+            $"{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}");
         message.ShouldContain("<a href=\"tg://user?id=42\">");
     }
 }

@@ -42,8 +42,12 @@ public class BotRehearsalCommandsHandler(
     /// <summary>
     /// Предупреждение, что во время брони кинозвал занят (системный календарь, событие BUSY).
     /// Зал можно занять осознанно — тогда репетиция пройдёт в аудиториях.
+    /// Анимированная эмодзи — кастомная (fallback 😳), см. RehearsalConflictMessageBuilder.
     /// </summary>
-    public const string RoomBusyWarning = "😳😳 Во время репетиции кинозвал будет занят!! 😳😳";
+    public static string RoomBusyWarning { get; } =
+        $"{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}" +
+        " Во время репетиции кинозвал будет занят!! " +
+        $"{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}{RehearsalConflictMessageBuilder.SurprisedEmojiHtml}";
 
     /// <summary>Горизонт синка кэша слотов (чуть больше горизонта бронирования 60 дней).</summary>
     private const int BusyCacheDays = 62;

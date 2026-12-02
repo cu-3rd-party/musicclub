@@ -11,6 +11,11 @@ namespace CuMusicClub.Application.Services.Calendar;
 public static class RehearsalConflictMessageBuilder
 {
     /// <summary>
+    /// Анимированная кастомная эмодзи «смущённое лицо» (fallback — юникодное 😳).
+    /// </summary>
+    public const string SurprisedEmojiHtml = "<tg-emoji emoji-id=\"4988169623095476855\">😳</tg-emoji>";
+
+    /// <summary>
     /// «😳😳 Во время репетиции 3.12.2026 (чт) 19:00-20:20 кинозвал будет занят!! 😳😳»
     /// плюс невидимые упоминания состава — чтобы пришло уведомление каждому.
     /// </summary>
@@ -22,9 +27,9 @@ public static class RehearsalConflictMessageBuilder
         var weekday = ru.DateTimeFormat.GetAbbreviatedDayName(msk.DayOfWeek).TrimEnd('.');
 
         var sb = new StringBuilder();
-        sb.Append("😳😳 ");
+        sb.Append(SurprisedEmojiHtml).Append(SurprisedEmojiHtml).Append(' ');
         sb.Append($"Во время репетиции {msk:d.M.yyyy} ({weekday}) {msk:HH:mm}-{endMsk:HH:mm} кинозвал будет занят!!");
-        sb.Append(" 😳😳");
+        sb.Append(' ').Append(SurprisedEmojiHtml).Append(SurprisedEmojiHtml);
         sb.AppendLine();
         sb.Append("<i>Зал можно занять осознанно — тогда репетиция пройдёт в аудиториях.</i>");
         sb.Append(string.Concat(mentionIds.Select(id => $"<a href=\"tg://user?id={id}\">\u2060</a>")));
