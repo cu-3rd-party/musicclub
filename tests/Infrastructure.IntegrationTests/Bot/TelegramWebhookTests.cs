@@ -10,6 +10,10 @@ public class TelegramWebhookTests : TestBase
 {
     private const string Update = """{"update_id":42,"message":{"message_id":1,"date":0,"chat":{"id":1,"type":"private"},"text":"/help"}}""";
 
+    private const string RichButtonUpdate = """
+        {"update_id":43,"message":{"message_id":2,"date":0,"chat":{"id":1,"type":"private"},"rich_message":{"blocks":[{"type":"paragraph","text":{"type":"button","button":{"text":"Open","url":"https://example.com"}}}]}}}
+        """;
+
     private static TelegramUpdateQueue Queue =>
         FunctionalTestSetup.Factory.Services.GetRequiredService<TelegramUpdateQueue>();
 
@@ -42,6 +46,17 @@ public class TelegramWebhookTests : TestBase
         Queue.Reader.TryRead(out var update).ShouldBeTrue();
         update!.Id.ShouldBe(42);
         update.Message!.Text.ShouldBe("/help");
+    }
+
+    [Test]
+    public async Task ValidSecret_EnqueuesRichMessageButtonUpdate()
+    {
+        Drain();
+
+        (await PostAsync(RichButtonUpdate, WebApiFactory.TestWebhookSecret)).ShouldBe(HttpStatusCode.OK);
+
+        Queue.Reader.TryRead(out var update).ShouldBeTrue();
+        update!.Id.ShouldBe(43);
     }
 
     [TestCase(null)]
