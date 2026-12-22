@@ -30,13 +30,19 @@
         if (!firstRoleId) return;
 
         try {
-            const result = await getRoleCandidates(
-                song.id,
-                firstRoleId,
-                undefined,
-                "remove",
-            );
-            removableUserIds = new Set(result.users.map((u) => u.id));
+            // Режим remove отдаётся той же пагинацией, что и assign: собираем все страницы,
+            // чтобы возможность снятия не зависела от размера страницы.
+            const removable = new Set<string>();
+            for (let pageNumber = 1; pageNumber <= 20; pageNumber++) {
+                const result = await getRoleCandidates(song.id, firstRoleId, {
+                    mode: "remove",
+                    page: pageNumber,
+                    pageSize: 50,
+                });
+                for (const user of result.users) removable.add(user.id);
+                if (!result.hasMore) break;
+            }
+            removableUserIds = removable;
         } catch (err) {
             console.error(err);
         }
