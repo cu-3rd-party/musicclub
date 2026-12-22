@@ -8,8 +8,8 @@ importers:
     .:
         dependencies:
             3d-force-graph:
-                specifier: ^1.81.6
-                version: 1.81.6
+                specifier: ^1.81.5
+                version: 1.81.5
             "@fontsource-variable/geist":
                 specifier: ^5.2.9
                 version: 5.3.0
@@ -118,10 +118,10 @@ importers:
                 version: 8.2.2(@types/node@24.13.3)(jiti@2.7.0)
 
 packages:
-    3d-force-graph@1.81.6:
+    3d-force-graph@1.81.5:
         resolution:
             {
-                integrity: sha512-SQpkIXTVI1GOqY4rxkJ4+3xmVpulZ+GW+CY/C623WSB8D0MBHhWvmIlFGh1+hCK1QXbmU4bii88Wlonh5OddXA==,
+                integrity: sha512-C3LDg7xiQHi9tEx/mYz4OHJdPRbUl/OTYDEusLZebGI/+b+Tox7SZx3zOt+ltoGTM77gq81ViW0jbWLZE9p7/A==,
             }
         engines: { node: ">=12" }
 
@@ -3017,7 +3017,7 @@ packages:
             }
 
 snapshots:
-    3d-force-graph@1.81.6:
+    3d-force-graph@1.81.5:
         dependencies:
             accessor-fn: 1.5.3
             kapsule: 1.16.3
