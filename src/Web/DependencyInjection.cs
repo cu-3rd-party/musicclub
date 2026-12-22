@@ -1,4 +1,5 @@
 using CuMusicClub.Application.Common.Options;
+using CuMusicClub.Application.Services.Song;
 using CuMusicClub.Web.Backfill;
 using CuMusicClub.Web.Bot;
 using CuMusicClub.Web.Infrastructure.Oidc;
@@ -54,6 +55,9 @@ public static class DependencyInjection
         builder.Services.AddSingleton<TelegramUpdateQueue>();
         builder.Services.AddHostedService<TelegramBotHostedService>();
         builder.Services.AddHttpClient();
+        builder.Services.Configure<YandexMusicOptions>(builder.Configuration.GetSection(YandexMusicOptions.SectionName));
+        builder.Services.AddSingleton<IYandexMusicCoverService, YandexMusicCoverService>();
+        builder.Services.AddHostedService<YandexCoverBackfillHostedService>();
         builder.Services.AddHostedService<ThumbnailBackfillHostedService>();
         builder.Services.AddHostedService<PermissionsBackfillHostedService>();
         builder.Services.AddHostedService<RoadieBackfillHostedService>();

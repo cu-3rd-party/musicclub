@@ -22,6 +22,10 @@ public interface ISongRepository : IRepository<Song>
     /// <summary>Песни без привязанного превью для бэкфилла миниатюр.</summary>
     Task<IReadOnlyList<Song>> GetSongsForThumbnailBackfillAsync(int limit, CancellationToken cancellationToken = default);
 
+    /// <summary>Песни со ссылкой на Яндекс Музыку, у которых ещё нет превью.</summary>
+    Task<IReadOnlyList<Song>> GetSongsForYandexCoverDiscoveryAsync(int limit,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Заполненные песни (все роли заняты) без созданного топика.</summary>
     Task<IReadOnlyList<Song>> GetFilledSongIdsWithoutTopicAsync(CancellationToken cancellationToken = default);
 
