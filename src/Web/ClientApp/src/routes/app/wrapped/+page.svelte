@@ -72,11 +72,16 @@
     }
 </script>
 
-<div class="recap-root bg-background text-foreground snap-y snap-mandatory h-full overflow-y-auto">
+<svelte:head>
+    <title>Рекап {year} · Музклуб</title>
+</svelte:head>
+
+<div class="recap-root bg-background text-foreground snap-y snap-proximity h-full overflow-y-auto">
     <div class="mx-auto w-full max-w-[26rem]">
         {#if loading}
             <section class="recap-screen snap-start">
                 <div class="w-full space-y-4">
+                    <h1 class="text-4xl font-semibold tracking-tight">Рекап {year}</h1>
                     <Skeleton class="h-4 w-24"/>
                     <Skeleton class="h-12 w-40"/>
                     <Skeleton class="h-4 w-56"/>
