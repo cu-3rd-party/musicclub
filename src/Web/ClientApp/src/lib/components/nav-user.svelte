@@ -4,6 +4,7 @@
     import * as Avatar from "$lib/components/ui/avatar";
     import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
     import * as Sidebar from "$lib/components/ui/sidebar";
+    import {imageUrl} from "$lib/images";
     import {logout} from "$lib/auth/store";
     import {useSidebar} from "$lib/components/ui/sidebar";
     import {BadgeCheckIcon, ChevronsUpDownIcon, LogOutIcon} from "@lucide/svelte";
@@ -53,7 +54,14 @@
                         class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                     >
                         <Avatar.Root class="size-8 rounded-lg">
-                            <Avatar.Image src={user.avatar ?? undefined} alt={user.name}/>
+                            <Avatar.Image
+                                src={imageUrl(user.avatar, {w: 64, h: 64, fit: "cover"})}
+                                alt={user.name}
+                                width="32"
+                                height="32"
+                                loading="lazy"
+                                decoding="async"
+                            />
                             <Avatar.Fallback class="rounded-lg">{avatarFallback}</Avatar.Fallback>
                         </Avatar.Root>
                         <div class="grid flex-1 text-start text-sm leading-tight">
@@ -73,7 +81,14 @@
                 <DropdownMenu.Label class="p-0 font-normal">
                     <div class="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
                         <Avatar.Root class="size-8 rounded-lg">
-                            <Avatar.Image src={user.avatar ?? undefined} alt={user.name}/>
+                            <Avatar.Image
+                                src={imageUrl(user.avatar, {w: 64, h: 64, fit: "cover"})}
+                                alt={user.name}
+                                width="32"
+                                height="32"
+                                loading="lazy"
+                                decoding="async"
+                            />
                             <Avatar.Fallback class="rounded-lg">{avatarFallback}</Avatar.Fallback>
                         </Avatar.Root>
                         <div class="grid flex-1 text-start text-sm leading-tight">

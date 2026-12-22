@@ -2,6 +2,7 @@
 using CuMusicClub.Application.Services.Auth;
 using CuMusicClub.Application.Services.Calendar;
 using CuMusicClub.Application.Services.DataEntry;
+using CuMusicClub.Application.Services.Images;
 using CuMusicClub.Application.Services.Permission;
 using CuMusicClub.Application.Services.Recap;
 using CuMusicClub.Application.Services.Recap.Rehearsals;
@@ -28,6 +29,8 @@ public static class DependencyInjection
         builder.Services.AddMemoryCache();
         builder.Services.AddScoped<IExternalLoginService, ExternalLoginService>();
         builder.Services.AddScoped<IDataEntryService, DataEntryService>();
+        // Singleton: кэш превью живёт всё время жизни приложения
+        builder.Services.AddSingleton<IImageResizeService, ImageResizeService>();
         builder.Services.AddScoped<IRoadieService, RoadieService>();
         builder.Services.AddScoped<ICalendarService, CalendarService>();
         builder.Services.AddScoped<ICalendarSyncService, CalendarSyncService>();

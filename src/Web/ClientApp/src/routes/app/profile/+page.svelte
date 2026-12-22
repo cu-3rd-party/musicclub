@@ -10,6 +10,7 @@
     import * as Alert from "$lib/components/ui/alert";
     import {getMyAssignments, getMyRoadieAssignments} from "$lib/api/users";
     import type {SongRoleAssignment, ShortSongDto} from "$lib/songs/types";
+    import {imageUrl} from "$lib/images";
     import SongRow from "$lib/components/songs/song-row.svelte";
     import {Skeleton} from "$lib/components/ui/skeleton";
     import {onMount} from "svelte";
@@ -205,7 +206,7 @@
             <Avatar class="size-16">
                 {#if user?.avatarUrl}
                     <AvatarImage
-                        src={user?.avatarUrl}
+                        src={imageUrl(user?.avatarUrl, {w: 192, h: 192, fit: "cover"})}
                         alt={user?.displayName}
                     />
                 {/if}

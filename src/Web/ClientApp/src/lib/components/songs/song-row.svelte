@@ -3,6 +3,7 @@
     import {Badge} from "$lib/components/ui/badge";
     import {goto} from "$app/navigation";
     import {resolve} from "$app/paths";
+    import {imageSrcset, imageUrl as resolveImageUrl} from "$lib/images";
 
     let {
         songId,
@@ -36,9 +37,15 @@
 >
     <div class="relative size-10 shrink-0 overflow-hidden rounded-full">
         {#if imageUrl}
+            <!-- Превью в строке 40px: отдаём 40/80, а не оригинал -->
             <img
-                src={imageUrl}
+                src={resolveImageUrl(imageUrl, {w: 40, h: 40, fit: "cover"})}
+                srcset={imageSrcset(imageUrl, {w: 40, h: 40, fit: "cover"})}
                 alt={title}
+                width="40"
+                height="40"
+                loading="lazy"
+                decoding="async"
                 class="h-full w-full object-cover"
             />
         {:else}

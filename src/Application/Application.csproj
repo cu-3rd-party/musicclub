@@ -14,6 +14,7 @@
         <PackageReference Include="ClosedXML"/>
         <PackageReference Include="FluentValidation.DependencyInjectionExtensions"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore"/>
+        <PackageReference Include="SkiaSharp"/>
         <PackageReference Include="System.IdentityModel.Tokens.Jwt"/>
         <PackageReference Include="Telegram.Bot"/>
     </ItemGroup>

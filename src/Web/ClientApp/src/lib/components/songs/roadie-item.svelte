@@ -7,6 +7,7 @@
     import * as Popover from "$lib/components/ui/popover";
     import {Skeleton} from "$lib/components/ui/skeleton";
     import {assignRoadie, getRoadieCandidates, removeRoadie} from "$lib/api/songs";
+    import {imageUrl} from "$lib/images";
     import type {Song, SongUser} from "$lib/songs/types";
     import {Permission} from "$lib/permissions/resolve";
     import type {UUID} from "node:crypto";
@@ -159,7 +160,7 @@
                                 >
                                     <Avatar.Root class="size-6">
                                         <Avatar.Image
-                                            src={user.avatarUrl}
+                                            src={imageUrl(user.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                                             alt={user.displayName}
                                         />
                                         <Avatar.Fallback class="text-xs">
@@ -212,7 +213,7 @@
                 <span class="flex items-center gap-3">
                     <Avatar.Root class="size-8">
                         <Avatar.Image
-                            src={roadie.avatarUrl}
+                            src={imageUrl(roadie.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                             alt={roadie.displayName}
                         />
                         <Avatar.Fallback class="text-xs">
@@ -233,7 +234,7 @@
                 <Popover.Header class="flex flex-row items-center gap-3">
                     <Avatar.Root class="size-9">
                         <Avatar.Image
-                            src={roadie.avatarUrl}
+                            src={imageUrl(roadie.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                             alt={roadie.displayName}
                         />
                         <Avatar.Fallback>
@@ -264,7 +265,7 @@
             <span class="flex items-center gap-3">
                 <Avatar.Root class="size-8">
                     <Avatar.Image
-                        src={roadie.avatarUrl}
+                        src={imageUrl(roadie.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                         alt={roadie.displayName}
                     />
                     <Avatar.Fallback class="text-xs">

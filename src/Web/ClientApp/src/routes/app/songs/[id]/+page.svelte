@@ -7,6 +7,7 @@
     import {Skeleton} from "$lib/components/ui/skeleton";
     import {getSong, getRoleCandidates} from "$lib/api/songs";
     import type {Song} from "$lib/songs/types";
+    import {imageUrl} from "$lib/images";
     import {getStoredAuthSession} from "$lib/auth/storage";
     import {ExternalLink, Music, Star,} from "@lucide/svelte";
     import type {UUID} from "node:crypto";
@@ -182,6 +183,7 @@
                 <img
                     src={song.thumbnailUrl}
                     alt={song.title}
+                    decoding="async"
                     class="h-full w-full object-contain md:rounded-lg"
                 />
                 {#if song.featured}
@@ -265,7 +267,7 @@
                     <div class="flex items-center gap-3">
                         <Avatar.Root class="size-10">
                             <Avatar.Image
-                                src={song.createdBy.avatarUrl}
+                                src={imageUrl(song.createdBy.avatarUrl, {w: 96, h: 96, fit: "cover"})}
                                 alt={song.createdBy.displayName}
                             />
                             <Avatar.Fallback>

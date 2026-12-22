@@ -7,6 +7,7 @@
     import * as Popover from "$lib/components/ui/popover";
     import {Skeleton} from "$lib/components/ui/skeleton";
     import {getRoleCandidates, joinSongRole, leaveSongRole} from "$lib/api/songs";
+    import {imageUrl} from "$lib/images";
     import type {Song, SongRole, SongUser} from "$lib/songs/types";
     import {Permission} from "$lib/permissions/resolve";
     import {tick} from "svelte";
@@ -286,7 +287,7 @@
                                 >
                                     <Avatar.Root class="size-6">
                                         <Avatar.Image
-                                            src={user.avatarUrl}
+                                            src={imageUrl(user.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                                             alt={user.displayName}
                                         />
                                         <Avatar.Fallback class="text-xs">
@@ -354,7 +355,7 @@
                 <span class="flex items-center gap-3">
                     <Avatar.Root class="size-8">
                         <Avatar.Image
-                            src={member.avatarUrl}
+                            src={imageUrl(member.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                             alt={member.displayName}
                         />
                         <Avatar.Fallback class="text-xs">
@@ -375,7 +376,7 @@
                 <Popover.Header class="flex flex-row items-center gap-3">
                     <Avatar.Root class="size-9">
                         <Avatar.Image
-                            src={member.avatarUrl}
+                            src={imageUrl(member.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                             alt={member.displayName}
                         />
                         <Avatar.Fallback>
@@ -406,7 +407,7 @@
             <span class="flex items-center gap-3">
                 <Avatar.Root class="size-8">
                     <Avatar.Image
-                        src={member.avatarUrl}
+                        src={imageUrl(member.avatarUrl, {w: 64, h: 64, fit: "cover"})}
                         alt={member.displayName}
                     />
                     <Avatar.Fallback class="text-xs">

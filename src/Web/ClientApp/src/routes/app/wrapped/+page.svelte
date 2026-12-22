@@ -10,6 +10,7 @@
     import {authState} from "$lib/auth/store";
     import {motionMode} from "$lib/recap/motion";
     import {reveal} from "$lib/recap/reveal";
+    import {imageUrl} from "$lib/images";
     import {getApiErrorMessage} from "$lib/api/errors";
     import {Skeleton} from "$lib/components/ui/skeleton";
 
@@ -135,7 +136,7 @@
                     <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">Музклуб · {year}</p>
                     <div class="flex items-center gap-3">
                         <Avatar class="size-11">
-                            <AvatarImage src={me.avatarUrl ?? undefined} alt=""/>
+                            <AvatarImage src={imageUrl(me.avatarUrl, {w: 96, h: 96, fit: "cover"})} alt=""/>
                             <AvatarFallback>{initials}</AvatarFallback>
                         </Avatar>
                         <div>
@@ -225,7 +226,7 @@
                                 {#each copilots as copilot (copilot.userId)}
                                     <li class="flex items-center gap-3">
                                         <Avatar class="size-9">
-                                            <AvatarImage src={copilot.avatarUrl ?? undefined} alt=""/>
+                                            <AvatarImage src={imageUrl(copilot.avatarUrl, {w: 96, h: 96, fit: "cover"})} alt=""/>
                                             <AvatarFallback>{copilot.displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
                                         </Avatar>
                                         <span class="flex-1 text-sm">{copilot.displayName}</span>
