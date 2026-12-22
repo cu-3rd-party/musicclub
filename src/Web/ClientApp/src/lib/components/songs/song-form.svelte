@@ -89,6 +89,7 @@
             description: string | null;
             url: string;
             thumbnailDataEntryId: UUID | null;
+            removeThumbnail?: boolean;
             featured: boolean;
             availableRoles: string[] | null;
         }) => Promise<void>;
@@ -97,6 +98,8 @@
     let roleInput = $state("");
     let thumbnailFile = $state<File | null>(null);
     let thumbnailPreviewUrl = $state<string | null>(null);
+    // Пользователь явно убрал превью — иначе пустой файл на бэке означает «оставить как было»
+    let thumbnailRemoved = $state(false);
     let submitting = $state(false);
     let submitError = $state<string | null>(null);
     let roleInputFocused = $state(false);
@@ -141,6 +144,10 @@
 
         thumbnailFile = file;
         thumbnailPreviewUrl = file ? URL.createObjectURL(file) : null;
+
+        if (file) {
+            thumbnailRemoved = false;
+        }
     }
 
     async function updateThumbnailFromUrl() {
@@ -261,10 +268,12 @@
                 description: description?.trim() || null,
                 availableRoles: roles.length > 0 ? roles : null,
                 thumbnailDataEntryId,
+                removeThumbnail: thumbnailRemoved,
                 featured,
             });
 
             clearThumbnail();
+            thumbnailRemoved = false;
         } catch (err) {
             console.error(err);
             submitError = getApiErrorMessage(err, errorLabel);
@@ -445,6 +454,7 @@
                     e.preventDefault();
                     clearThumbnail();
                     thumbnailUrl = null;
+                    thumbnailRemoved = true;
                 }}
                 aria-label="Удалить обложку"
             >

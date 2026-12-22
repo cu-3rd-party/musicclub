@@ -139,15 +139,25 @@ public partial class SongService(
             await dataEntries.ExistsByIdAsync(request.ThumbnailDataEntryId.Value, cancellationToken) == false)
             throw new ValidationException([new ValidationFailure("thumbnailDataEntryId", "Обложка не найдена — загрузите её ещё раз.")]);
 
+        // Обложка: новый файл > явное удаление > оставить прежнюю.
+        // Пустой ThumbnailDataEntryId — это «файл не выбрали», а не «убрать обложку».
+        Guid? thumbnailDataEntryId;
+        if (request.ThumbnailDataEntryId.HasValue)
+            thumbnailDataEntryId = request.ThumbnailDataEntryId;
+        else if (request.RemoveThumbnail)
+            thumbnailDataEntryId = null;
+        else
+            thumbnailDataEntryId = song.ThumbnailDataEntryId;
+
         song.Title = request.Title;
         song.Artist = request.Artist;
         song.Description = request.Description;
         song.LinkKind = linkKind;
         song.LinkUrl = request.Url;
-        var announceThumbnailChange = song.ThumbnailDataEntryId != request.ThumbnailDataEntryId;
-        song.ThumbnailDataEntryId = request.ThumbnailDataEntryId;
-        song.ThumbnailUrl = request.ThumbnailDataEntryId.HasValue
-            ? $"/data/{request.ThumbnailDataEntryId}"
+        var announceThumbnailChange = song.ThumbnailDataEntryId != thumbnailDataEntryId;
+        song.ThumbnailDataEntryId = thumbnailDataEntryId;
+        song.ThumbnailUrl = thumbnailDataEntryId.HasValue
+            ? $"/data/{thumbnailDataEntryId}"
             : null;
         if (permissions.Contains(Domain.Constants.Permission.SongsEditFeatured)) song.IsFeatured = request.Featured;
         song.UpdatedAt = DateTimeOffset.UtcNow;

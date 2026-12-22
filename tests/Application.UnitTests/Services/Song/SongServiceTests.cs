@@ -353,6 +353,94 @@ public class SongServiceTests
             result.Title.ShouldBe("New");
             transaction.Verify(t => t.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
+
+        // Правка без новой картинки не должна сбрасывать превью
+        [Test]
+        public async Task Owner_KeepsThumbnailWhenNotProvided()
+        {
+            CurrentUser(CuMusicClub.Domain.Constants.Permission.SongsEditAny);
+            var thumbnailId = Guid.NewGuid();
+            var song = BuildSong(createdById: _userId);
+            song.ThumbnailDataEntryId = thumbnailId;
+            song.ThumbnailUrl = $"/data/{thumbnailId}";
+            _songs
+                .Setup(r => r.FindByIdWithCreatedByAndTopicAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(song);
+            _songs
+                .Setup(r => r.FindByIdWithDetailsAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(song);
+            _songRoles
+                .Setup(r => r.GetRoleTitlesBySongIdAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(["Vocal"]);
+            _unitOfWork
+                .Setup(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Mock.Of<ITransaction>());
+
+            await _service.UpdateAsync(song.Id, Request(), Principal(), CancellationToken.None);
+
+            song.ThumbnailDataEntryId.ShouldBe(thumbnailId);
+            song.ThumbnailUrl.ShouldBe($"/data/{thumbnailId}");
+        }
+
+        [Test]
+        public async Task Owner_ReplacesThumbnailWhenProvided()
+        {
+            CurrentUser(CuMusicClub.Domain.Constants.Permission.SongsEditAny);
+            var thumbnailId = Guid.NewGuid();
+            var newThumbnailId = Guid.NewGuid();
+            var song = BuildSong(createdById: _userId);
+            song.ThumbnailDataEntryId = thumbnailId;
+            song.ThumbnailUrl = $"/data/{thumbnailId}";
+            _dataEntries
+                .Setup(r => r.ExistsByIdAsync(newThumbnailId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+            _songs
+                .Setup(r => r.FindByIdWithCreatedByAndTopicAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(song);
+            _songs
+                .Setup(r => r.FindByIdWithDetailsAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(song);
+            _songRoles
+                .Setup(r => r.GetRoleTitlesBySongIdAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(["Vocal"]);
+            _unitOfWork
+                .Setup(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Mock.Of<ITransaction>());
+            var request = Request() with { ThumbnailDataEntryId = newThumbnailId };
+
+            await _service.UpdateAsync(song.Id, request, Principal(), CancellationToken.None);
+
+            song.ThumbnailDataEntryId.ShouldBe(newThumbnailId);
+            song.ThumbnailUrl.ShouldBe($"/data/{newThumbnailId}");
+        }
+
+        [Test]
+        public async Task Owner_RemovesThumbnailWhenAsked()
+        {
+            CurrentUser(CuMusicClub.Domain.Constants.Permission.SongsEditAny);
+            var thumbnailId = Guid.NewGuid();
+            var song = BuildSong(createdById: _userId);
+            song.ThumbnailDataEntryId = thumbnailId;
+            song.ThumbnailUrl = $"/data/{thumbnailId}";
+            _songs
+                .Setup(r => r.FindByIdWithCreatedByAndTopicAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(song);
+            _songs
+                .Setup(r => r.FindByIdWithDetailsAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(song);
+            _songRoles
+                .Setup(r => r.GetRoleTitlesBySongIdAsync(song.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(["Vocal"]);
+            _unitOfWork
+                .Setup(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Mock.Of<ITransaction>());
+            var request = Request() with { RemoveThumbnail = true };
+
+            await _service.UpdateAsync(song.Id, request, Principal(), CancellationToken.None);
+
+            song.ThumbnailDataEntryId.ShouldBeNull();
+            song.ThumbnailUrl.ShouldBeNull();
+        }
     }
 
     [TestFixture]

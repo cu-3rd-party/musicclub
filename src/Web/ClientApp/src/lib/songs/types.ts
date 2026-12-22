@@ -55,6 +55,8 @@ export type UpdateSongPayload = {
     description: string | null;
     url: string;
     thumbnailDataEntryId: UUID | null;
+    // Явно убрать обложку; без флага пустой thumbnailDataEntryId = «оставить прежнюю»
+    removeThumbnail: boolean;
     featured: boolean;
     availableRoles: string[] | null;
 };

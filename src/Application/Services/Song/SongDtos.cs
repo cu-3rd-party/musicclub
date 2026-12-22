@@ -79,4 +79,6 @@ public sealed record UpdateSongRequest(
     string Url,
     Guid? ThumbnailDataEntryId,
     bool Featured,
-    IReadOnlyList<string>? AvailableRoles);
+    IReadOnlyList<string>? AvailableRoles,
+    // Явное удаление обложки: ThumbnailDataEntryId = null без флага — это «оставить прежнюю»
+    bool RemoveThumbnail = false);
