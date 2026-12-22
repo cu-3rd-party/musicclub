@@ -8,6 +8,11 @@ const START_PARAM_KEY = "tgWebAppStartParam";
  * В обычном браузере возвращает null — на этом строится вся «двойная» работа фронтенда.
  */
 export function getTelegramWebApp(): TelegramWebApp | null {
+    // SSR: window нет, а Telegram-скрипт живёт только в клиенте
+    if (typeof window === "undefined") {
+        return null;
+    }
+
     return window.Telegram?.WebApp ?? null;
 }
 
@@ -20,6 +25,10 @@ export function isTelegramWebApp(): boolean {
  * Telegram кладёт его в initData.start_param и в GET-параметр tgWebAppStartParam.
  */
 export function getStartParam(): string | null {
+    if (typeof window === "undefined") {
+        return null;
+    }
+
     const fromInitData = getTelegramWebApp()?.initDataUnsafe?.start_param?.trim();
     if (fromInitData) {
         return fromInitData;
