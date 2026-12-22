@@ -126,6 +126,25 @@ export type RecapRoadieOfYear = {
     created: number;
 };
 
+export type RecapPeopleNode = {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    songs: number;
+};
+
+export type RecapPeopleLink = {
+    source: string;
+    target: string;
+    weight: number;
+};
+
+/** Граф клуба: узлы — участники песен года, рёбра — число общих песен. */
+export type RecapPeopleGraph = {
+    nodes: RecapPeopleNode[];
+    links: RecapPeopleLink[];
+};
+
 export type RecapClub = {
     year: number;
     totals: RecapClubTotals;
@@ -137,6 +156,7 @@ export type RecapClub = {
     rehearsals: RecapRehearsals | null;
     orchestraPerson: RecapOrchestra | null;
     roadieOfYear: RecapRoadieOfYear | null;
+    peopleGraph: RecapPeopleGraph;
 };
 
 export async function getMyRecap(year: number): Promise<RecapMe> {

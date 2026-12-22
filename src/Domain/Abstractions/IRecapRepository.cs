@@ -60,6 +60,12 @@ public sealed record RecapBookingDay(int Weekday, int Bookings);
 /// <summary>Участник с числом разных ролей и песен за год.</summary>
 public sealed record RecapPerson(Guid UserId, string DisplayName, string? AvatarUrl, int Roles, int Songs);
 
+/// <summary>Узел графа людей: участник и число его песен за год.</summary>
+public sealed record RecapGraphNode(Guid UserId, string DisplayName, string? AvatarUrl, int Songs);
+
+/// <summary>Ребро графа: пара участников и число песен, назначенных на роли обоим.</summary>
+public sealed record RecapGraphLink(Guid UserA, Guid UserB, int Weight);
+
 /// <summary>Роуди с числом созданных и принятых заявок.</summary>
 public sealed record RecapRoadiePerson(Guid UserId, string DisplayName, string? AvatarUrl, int Created, int Accepted);
 
@@ -116,6 +122,21 @@ public interface IRecapRepository
     Task<RecapPerson?> GetOrchestraPersonAsync(int year, CancellationToken cancellationToken = default);
 
     Task<RecapRoadiePerson?> GetRoadieOfYearAsync(int year, CancellationToken cancellationToken = default);
+
+    // --- граф людей клуба ---
+
+    /// <summary>Узлы графа: участники с песнями года, по убыванию числа песен (не больше <paramref name="take"/>).</summary>
+    Task<IReadOnlyList<RecapGraphNode>> GetGraphNodesAsync(int year,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Рёбра графа среди указанных участников: число разных общих песен года.
+    /// Пара встречается один раз (<c>user_a &lt; user_b</c>), self-loop нет.
+    /// </summary>
+    Task<IReadOnlyList<RecapGraphLink>> GetGraphLinksAsync(int year,
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken = default);
 
     // --- репетиции из календаря зала ---
     Task<RecapRehearsalYear> GetRehearsalYearAsync(int year, CancellationToken cancellationToken = default);

@@ -13,6 +13,7 @@
     import {imageUrl} from "$lib/images";
     import {getApiErrorMessage} from "$lib/api/errors";
     import {Skeleton} from "$lib/components/ui/skeleton";
+    import PeopleGraph from "$lib/components/recap/people-graph.svelte";
 
     const WEEKDAYS = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
     const MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
@@ -358,6 +359,8 @@
                         чаще всего бронировали: {busiestBookingDays.map((d) => `${WEEKDAYS[d.weekday]} ${d.count}`).join(" · ")}
                     </p>
                 {/if}
+
+                <PeopleGraph graph={club.peopleGraph}/>
 
                 <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
                     <p class="text-muted-foreground mb-3 text-xs">песни по месяцам</p>

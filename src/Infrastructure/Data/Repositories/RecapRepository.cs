@@ -169,6 +169,58 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
         return new RecapRoadiePerson(row.UserId, row.DisplayName, row.AvatarUrl, row.Created, row.Accepted);
     }
 
+    public async Task<IReadOnlyList<RecapGraphNode>> GetGraphNodesAsync(int year,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        // Узлы — участники с назначениями года. Число песен считает SQL (count distinct),
+        // отдаём только верхушку по песням: граф на сотни узлов не читается, а рендерится дорого.
+        var rows = await dbContext.Database.SqlQuery<GraphNodeRow>($"""
+            SELECT u."Id" AS "UserId", u."DisplayName" AS "DisplayName", u."AvatarUrl" AS "AvatarUrl",
+                   g.songs AS "Songs"
+            FROM (SELECT a.user_id, count(DISTINCT a.song_id)::int AS songs
+                  FROM song_role_assignment a
+                  WHERE date_part('year', a.joined_at) = {year}
+                  GROUP BY a.user_id) g
+                     JOIN app_user u ON u."Id" = g.user_id
+            ORDER BY g.songs DESC, u."DisplayName", u."Id"
+            LIMIT {take}
+            """).ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new RecapGraphNode(r.UserId, r.DisplayName, r.AvatarUrl, r.Songs))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<RecapGraphLink>> GetGraphLinksAsync(int year,
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (userIds.Count == 0) return [];
+
+        // Ребро — пара участников, назначенных на роли в одних и тех же песнях года.
+        // Пара считается один раз (a.user_id < b.user_id), вес — count distinct песен,
+        // поэтому в память приходят только готовые рёбра: в C# нет ни одного O(n²).
+        var ids = userIds.ToArray();
+        var rows = await dbContext.Database.SqlQuery<GraphLinkRow>($"""
+            SELECT a.user_id AS "UserA", b.user_id AS "UserB", count(DISTINCT a.song_id)::int AS "Weight"
+            FROM song_role_assignment a
+                     JOIN song_role_assignment b
+                          ON b.song_id = a.song_id
+                              AND a.user_id < b.user_id
+            WHERE date_part('year', a.joined_at) = {year}
+              AND date_part('year', b.joined_at) = {year}
+              AND a.user_id = ANY({ids})
+              AND b.user_id = ANY({ids})
+            GROUP BY a.user_id, b.user_id
+            ORDER BY "Weight" DESC, "UserA", "UserB"
+            """).ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new RecapGraphLink(r.UserA, r.UserB, r.Weight))
+            .ToList();
+    }
+
     public async Task<RecapRehearsalYear> GetRehearsalYearAsync(int year,
         CancellationToken cancellationToken = default)
     {
@@ -508,6 +560,21 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
         public string? AvatarUrl { get; set; }
         public int Created { get; set; }
         public int Accepted { get; set; }
+    }
+
+    private sealed class GraphNodeRow
+    {
+        public Guid UserId { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+        public string? AvatarUrl { get; set; }
+        public int Songs { get; set; }
+    }
+
+    private sealed class GraphLinkRow
+    {
+        public Guid UserA { get; set; }
+        public Guid UserB { get; set; }
+        public int Weight { get; set; }
     }
 
     private sealed class UserSongRow

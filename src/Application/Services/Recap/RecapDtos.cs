@@ -56,7 +56,22 @@ public sealed record RecapClubDto(
     IReadOnlyList<RecapWeekdayDto> BookingsByWeekday,
     RecapRehearsalsDto? Rehearsals,
     RecapOrchestraDto? OrchestraPerson,
-    RecapRoadieOfYearDto? RoadieOfYear);
+    RecapRoadieOfYearDto? RoadieOfYear,
+    RecapPeopleGraphDto PeopleGraph);
+
+/// <summary>
+/// Граф клуба: узлы — участники песен года, рёбра — общие песни.
+/// <c>Source</c>/<c>Target</c> — id участников в виде строк, пара всегда <c>source &lt; target</c>.
+/// </summary>
+public sealed record RecapPeopleGraphDto(
+    IReadOnlyList<RecapPeopleNodeDto> Nodes,
+    IReadOnlyList<RecapPeopleLinkDto> Links);
+
+/// <summary>Узел графа: участник, аватар (может быть пустым) и число песен года.</summary>
+public sealed record RecapPeopleNodeDto(string Id, string Name, string? AvatarUrl, int Songs);
+
+/// <summary>Ребро графа: пара участников и число разных общих песен года.</summary>
+public sealed record RecapPeopleLinkDto(string Source, string Target, int Weight);
 
 /// <summary>Итоги года: песни, участники, роли, роуди, репетиции и брони.</summary>
 public sealed record RecapClubTotalsDto(

@@ -95,6 +95,11 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
         var orchestra = await repository.GetOrchestraPersonAsync(year, cancellationToken);
         var roadieOfYear = await repository.GetRoadieOfYearAsync(year, cancellationToken);
 
+        var graphNodes = await repository.GetGraphNodesAsync(year, RecapGraphBuilder.MaxNodes, cancellationToken);
+        var graphLinks = await repository.GetGraphLinksAsync(year,
+            graphNodes.Select(n => n.UserId).ToList(),
+            cancellationToken);
+
         var rehearsalYear = await repository.GetRehearsalYearAsync(year, cancellationToken);
         var rehearsalMonths = await repository.GetRehearsalMonthsAsync(year, cancellationToken);
         var rehearsalSongs = await repository.GetTopRehearsalSongsAsync(year, TopRehearsedSongs, cancellationToken);
@@ -134,7 +139,8 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
             roadieOfYear is null
                 ? null
                 : new RecapRoadieOfYearDto(roadieOfYear.UserId, roadieOfYear.DisplayName, roadieOfYear.AvatarUrl,
-                    roadieOfYear.Accepted, roadieOfYear.Created));
+                    roadieOfYear.Accepted, roadieOfYear.Created),
+            RecapGraphBuilder.Build(graphNodes, graphLinks));
 
         cache.Set(cacheKey, result, ClubCacheDuration);
 

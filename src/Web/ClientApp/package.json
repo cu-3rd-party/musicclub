@@ -9,9 +9,11 @@
         "preview": "vite preview",
         "format": "prettier --write .",
         "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json && prettier --check . && eslint src",
+        "test": "node --experimental-strip-types --test tests/*.test.ts",
         "lint": "eslint src"
     },
     "dependencies": {
+        "3d-force-graph": "^1.81.6",
         "@fontsource-variable/geist": "^5.2.9",
         "@tma.js/sdk": "^3.3.0",
         "axios": "^1.18.1",
@@ -35,6 +37,7 @@
         "@tanstack/table-core": "^8.21.3",
         "@tsconfig/svelte": "^5.0.8",
         "@types/node": "^24.13.2",
+        "@types/three": "0.185.4",
         "bits-ui": "^2.18.1",
         "csstype": "^3.2.3",
         "eslint": "^10.6.0",
