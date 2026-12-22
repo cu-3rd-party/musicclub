@@ -6,6 +6,12 @@ public class TelegramOptions
 
     public string BotToken { get; set; } = string.Empty;
     public string BotUsername { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Короткое имя мини-аппки из BotFather: <c>t.me/{BotUsername}/{MiniAppShortName}</c>.
+    /// Пусто — шлём прямые ссылки на сайт (они открываются в браузере).
+    /// </summary>
+    public string MiniAppShortName { get; set; } = string.Empty;
     public string ChatId { get; set; } = string.Empty;
     public string RoadieChatId { get; set; } = string.Empty;
     /// <summary>

@@ -8,8 +8,9 @@
     import {getSong, getRoleCandidates} from "$lib/api/songs";
     import type {Song} from "$lib/songs/types";
     import {getStoredAuthSession} from "$lib/auth/storage";
-    import {ArrowLeft, ExternalLink, Music, Star,} from "@lucide/svelte";
+    import {ExternalLink, Music, Star,} from "@lucide/svelte";
     import type {UUID} from "node:crypto";
+    import BackButton from "$lib/components/back-button.svelte";
     import EditSong from "$lib/components/songs/edit-song.svelte";
     import RoleItem from "$lib/components/songs/role-item.svelte";
     import RoadieItem from "$lib/components/songs/roadie-item.svelte";
@@ -97,15 +98,7 @@
 <main class="w-full h-full flex flex-col">
     <div class="sticky top-0 z-10 bg-background border-b border-border">
         <div class="flex items-center gap-2 px-4 py-3">
-            <Button
-                variant="ghost"
-                size="icon"
-                onclick={() => history.back()}
-                aria-label="Назад"
-            >
-                <ArrowLeft class="size-5"/>
-            </Button>
-
+            <BackButton/>
             {#if song}
                 <div class="ml-auto flex items-center gap-1">
                     <EditSong

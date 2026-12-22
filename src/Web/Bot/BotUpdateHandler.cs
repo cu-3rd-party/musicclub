@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.RegularExpressions;
+using CuMusicClub.Application.Common;
 using CuMusicClub.Application.Common.Exceptions;
 using CuMusicClub.Application.Common.Options;
 using CuMusicClub.Application.Services.Roadie;
@@ -266,10 +267,15 @@ public class BotUpdateHandler(
         string webAppUrl,
         CancellationToken cancellationToken)
     {
-        // WebApp-кнопки Telegram разрешает только в личке; в группе — обычная ссылка
+        // WebApp-кнопки Telegram разрешает только в личке; в группе — обычная ссылка,
+        // но deep-link: она открывает мини-аппку внутри Telegram, а не браузер
+        var groupUrl = TelegramMiniAppLinks.Build(telegramOptions.Value);
+        if (groupUrl.Length == 0)
+            groupUrl = webAppUrl;
+
         var button = message.Chat.Type == ChatType.Private
             ? InlineKeyboardButton.WithWebApp(BotTexts.StartButton, new WebAppInfo(webAppUrl))
-            : InlineKeyboardButton.WithUrl(BotTexts.StartButton, webAppUrl);
+            : InlineKeyboardButton.WithUrl(BotTexts.StartButton, groupUrl);
 
         await bot.SendMessage(message.Chat,
             BotTexts.Welcome,

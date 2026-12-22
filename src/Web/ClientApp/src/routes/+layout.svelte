@@ -5,8 +5,11 @@
     import {resolve} from "$app/paths";
     import {page} from "$app/state";
     import { retrieveRawInitData } from '@tma.js/sdk';
+    import { onMount } from "svelte";
 
     import {ensureAuthenticated, telegramLogin} from "$lib/auth/store";
+    import { isTelegramWebApp } from "$lib/telegram/webapp";
+    import { initTelegramWebApp } from "$lib/telegram/theme";
 
     let {children} = $props();
 
@@ -15,9 +18,10 @@
     let hasBeenAuthenticated = $state(false);
     let telegramLoginAttempted = false;
 
-    function isTelegram(): boolean {
-        return !!window["Telegram"]?.WebApp; // чтоб тайпскрипт не ругался попусту
-    }
+    onMount(() => {
+        // Внутри Telegram: тема пользователя, нативная шапка, полноэкранный режим
+        initTelegramWebApp();
+    });
 
     function isAuthRoute(pathname: string): boolean {
         return pathname.startsWith("/auth");
@@ -53,11 +57,9 @@
 
         // 2. No session but opened through Telegram → request telegramAuth and go to "/"
         //    once the user profile is acquired.
-        console.log(`isTelegram: ${isTelegram()}`);
-        if (!telegramLoginAttempted && isTelegram()) {
+        if (!telegramLoginAttempted && isTelegramWebApp()) {
             telegramLoginAttempted = true;
             const initData = retrieveRawInitData();
-            console.log(initData);
             if (initData) {
                 const user = await telegramLogin(initData);
                 if (currentRun !== guardRun) {

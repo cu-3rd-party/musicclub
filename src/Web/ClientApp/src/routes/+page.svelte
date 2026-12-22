@@ -3,7 +3,7 @@
     import {goto} from "$app/navigation";
     import {resolve} from "$app/paths";
     import {authState} from "$lib/auth/store";
-    import {DEFAULT_APP_PAGE} from "$lib/config";
+    import {resolveStartRoute} from "$lib/telegram/launch";
 
     $effect(() => {
         if (!browser) {
@@ -15,7 +15,13 @@
                 return;
             }
 
-            void goto(state.user ? resolve(DEFAULT_APP_PAGE) : resolve("/auth"));
+            if (!state.user) {
+                void goto(resolve("/auth"));
+                return;
+            }
+
+            // eslint-disable-next-line svelte/no-navigation-without-resolve -- маршрут из deep-link'а, известен только в рантайме
+            void goto(resolveStartRoute());
         });
     });
 </script>

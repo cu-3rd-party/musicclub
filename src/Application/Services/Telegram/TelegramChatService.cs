@@ -1,4 +1,5 @@
 using System.Net;
+using CuMusicClub.Application.Common;
 using CuMusicClub.Application.Common.Options;
 using CuMusicClub.Application.Services.Song;
 using CuMusicClub.Application.Services.Telegram;
@@ -202,6 +203,11 @@ public class TelegramChatService(
 
     public string BuildSongSystemLink(Domain.Entities.Song song)
     {
+        // Внутри Telegram ссылку надо открывать в мини-аппке, а не в браузере
+        var miniAppLink = TelegramMiniAppLinks.Build(telegramOptions.Value, $"song_{song.Id}");
+        if (miniAppLink.Length > 0)
+            return miniAppLink;
+
         var url = botOptions.Value.WebAppUrl;
         if (url.StartsWith("https://"))
             url = url["https://".Length..];

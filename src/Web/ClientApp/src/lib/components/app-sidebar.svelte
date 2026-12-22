@@ -120,6 +120,7 @@
     import NavUser from "./nav-user.svelte";
     import * as Sidebar from "$lib/components/ui/sidebar";
     import type {ComponentProps} from "svelte";
+    import { isTelegramWebApp } from "$lib/telegram/webapp";
 
     let {
         ref = $bindable(null),
@@ -149,11 +150,20 @@
     };
 
     const toggleTheme = () => {
+        // В мини-аппке тему задаёт Telegram (и меняет её сам) — локальный переключатель не нужен
+        if (isTelegramWebApp()) {
+            return;
+        }
+
         const nextTheme = document.documentElement.classList.contains("dark") ? "light" : "dark";
         applyTheme(nextTheme);
     };
 
     onMount(() => {
+        if (isTelegramWebApp()) {
+            return;
+        }
+
         const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
         applyTheme(savedTheme === "light" ? "light" : "dark");
     });
