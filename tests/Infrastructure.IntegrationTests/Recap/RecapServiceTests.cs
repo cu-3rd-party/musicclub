@@ -92,7 +92,7 @@ public class RecapServiceTests : TestBase
         rehearsals.TopSongs.Select(s => s.Title).ShouldBe(["Гимн", "Тишина"], ignoreOrder: true);
         rehearsals.TopSongs.ShouldAllBe(s => s.Rehearsals == 1);
 
-        // все три репетиции — четверг (dow = 4), обычное время 19:00
+        // все три репетиции — четверг (dow = 4), обычное время 19:00 по Москве
         rehearsals.Weekdays.Single().Weekday.ShouldBe(4);
         rehearsals.Weekdays.Single().Count.ShouldBe(3);
         rehearsals.TypicalStartHour.ShouldBe(19);
@@ -237,19 +237,19 @@ public class RecapServiceTests : TestBase
         db.RehearsalEvents.AddRange(
             Rehearsal(crowded,
                 "Репетиция Гимн — Нервы",
-                new DateTimeOffset(2026, 3, 12, 19, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 3, 12, 16, 0, 0, TimeSpan.Zero),
                 TimeSpan.FromHours(2),
                 "Гимн",
                 "Нервы"),
             Rehearsal(second,
                 "🎸 Репетиция: Тишина — Нервы",
-                new DateTimeOffset(2026, 3, 19, 19, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 3, 19, 16, 0, 0, TimeSpan.Zero),
                 TimeSpan.FromHours(1),
                 "Тишина",
                 "Нервы"),
             Rehearsal(null,
                 "Репетиции Мероприятий МузКлуба",
-                new DateTimeOffset(2026, 3, 26, 18, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 3, 26, 15, 0, 0, TimeSpan.Zero),
                 TimeSpan.FromHours(3),
                 null,
                 null,

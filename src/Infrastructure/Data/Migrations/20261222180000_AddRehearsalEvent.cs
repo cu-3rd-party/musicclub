@@ -53,9 +53,9 @@ namespace CuMusicClub.Infrastructure.Data.Migrations
                 column: "starts_at");
 
             migrationBuilder.CreateIndex(
-                name: "IX_rehearsal_event_Uid",
+                name: "IX_rehearsal_event_uid",
                 table: "rehearsal_event",
-                column: "Uid",
+                column: "uid",
                 unique: true);
         }
 

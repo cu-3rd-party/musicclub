@@ -84,6 +84,15 @@
         return "песен";
     }
 
+    function hoursWord(count: number): string {
+        const value = Math.round(count);
+        const mod10 = value % 10;
+        const mod100 = value % 100;
+        if (mod10 === 1 && mod100 !== 11) return "час";
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "часа";
+        return "часов";
+    }
+
     function formatDay(iso: string): string {
         const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return "";
@@ -347,13 +356,15 @@
 
                 <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
                     <p class="text-muted-foreground mb-3 text-xs">песни по месяцам</p>
-                    <div class="flex h-24 items-end gap-1.5">
+                    <div class="mt-3 flex h-20 items-end gap-1.5">
                         {#each club.months as month (month.month)}
-                            <div class="flex flex-1 flex-col items-center gap-1">
-                                <div class="bg-foreground/70 w-full"
-                                     style={`height:${Math.round((month.count / monthMax) * 100)}%;min-height:1px`}></div>
-                                <span class="text-muted-foreground text-[0.6rem]">{MONTHS[month.month - 1]}</span>
-                            </div>
+                            <div class="bg-foreground/70 flex-1"
+                                 style={`height:${Math.max(1, Math.round((month.count / monthMax) * 100))}%`}></div>
+                        {/each}
+                    </div>
+                    <div class="mt-1 flex gap-1.5">
+                        {#each club.months as month (month.month)}
+                            <span class="text-muted-foreground flex-1 text-center text-[0.6rem]">{MONTHS[month.month - 1]}</span>
                         {/each}
                     </div>
                 </div>
@@ -434,20 +445,22 @@
                             </div>
                             <div>
                                 <p class="recap-number-sm">{Math.round(rehearsals.hours)}</p>
-                                <p class="text-muted-foreground text-xs">часов в зале</p>
+                                <p class="text-muted-foreground text-xs">{hoursWord(rehearsals.hours)} в зале</p>
                             </div>
                             <div>
                                 <p class="recap-number-sm">{rehearsals.songs}</p>
-                                <p class="text-muted-foreground text-xs">песен в работе</p>
+                                <p class="text-muted-foreground text-xs">{songsWord(rehearsals.songs)} в работе</p>
                             </div>
                         </div>
                         <div class="mt-5 flex h-20 items-end gap-1.5">
                             {#each rehearsals.months as month (month.month)}
-                                <div class="flex flex-1 flex-col items-center gap-1">
-                                    <div class="bg-foreground/70 w-full"
-                                         style={`height:${Math.round((month.count / rehearsalMonthMax) * 100)}%;min-height:1px`}></div>
-                                    <span class="text-muted-foreground text-[0.6rem]">{MONTHS[month.month - 1]}</span>
-                                </div>
+                                <div class="bg-foreground/70 flex-1"
+                                     style={`height:${Math.max(1, Math.round((month.count / rehearsalMonthMax) * 100))}%`}></div>
+                            {/each}
+                        </div>
+                        <div class="mt-1 flex gap-1.5">
+                            {#each rehearsals.months as month (month.month)}
+                                <span class="text-muted-foreground flex-1 text-center text-[0.6rem]">{MONTHS[month.month - 1]}</span>
                             {/each}
                         </div>
                     </div>

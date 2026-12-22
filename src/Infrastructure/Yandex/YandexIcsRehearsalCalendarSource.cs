@@ -51,8 +51,9 @@ public sealed class YandexIcsRehearsalCalendarSource(
 
         foreach (var calendarEvent in calendar.Events)
         {
-            if (string.Equals(calendarEvent.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(calendarEvent.Transparency, "TRANSPARENT", StringComparison.OrdinalIgnoreCase))
+            // Прозрачные (TRANSPARENT) репетиции не пропускаем: прозрачность влияет на брони,
+            // а не на факт того, что репетиция была. Пропускаем только отменённые.
+            if (string.Equals(calendarEvent.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             if (calendarEvent.Start == null)

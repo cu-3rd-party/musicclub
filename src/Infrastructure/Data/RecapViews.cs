@@ -174,10 +174,13 @@ public static class RecapViews
                                        GROUP BY 1, 2;
                                        """;
 
-    /// <summary>Итоги репетиций года: всего, часы, разные песни, доля сопоставленных, сборные сборы.</summary>
+    /// <summary>
+    /// Итоги репетиций года. День недели, месяц и час считаются в часовом поясе зала (Europe/Moscow):
+    /// в timestamptz лежит UTC, а «репетиция в субботу в 19:00» — это местное время, не UTC.
+    /// </summary>
     private const string RehearsalYearView = """
                                             CREATE OR REPLACE VIEW recap_rehearsal_year AS
-                                            SELECT date_part('year', starts_at)::int                          AS year,
+                                            SELECT date_part('year', starts_at AT TIME ZONE 'Europe/Moscow')::int                          AS year,
                                                    count(*)::int                                              AS rehearsals,
                                                    round((sum(extract(EPOCH FROM ends_at - starts_at)) / 3600.0)::numeric,
                                                          1)                                                   AS hours,
@@ -191,8 +194,8 @@ public static class RecapViews
     /// <summary>Репетиции по месяцам года — столбики «репетиции года».</summary>
     private const string RehearsalMonthView = """
                                               CREATE OR REPLACE VIEW recap_rehearsal_month AS
-                                              SELECT date_part('year', starts_at)::int                           AS year,
-                                                     date_part('month', starts_at)::int                          AS month,
+                                              SELECT date_part('year', starts_at AT TIME ZONE 'Europe/Moscow')::int                           AS year,
+                                                     date_part('month', (starts_at AT TIME ZONE 'Europe/Moscow'))::int                          AS month,
                                                      count(*)::int                                               AS rehearsals,
                                                      round((sum(extract(EPOCH FROM ends_at - starts_at)) / 3600.0)::numeric,
                                                            1)                                                    AS hours
@@ -204,7 +207,7 @@ public static class RecapViews
     private const string RehearsalSongView = """
                                              CREATE OR REPLACE VIEW recap_rehearsal_song AS
                                              SELECT song_id,
-                                                    date_part('year', starts_at)::int                           AS year,
+                                                    date_part('year', starts_at AT TIME ZONE 'Europe/Moscow')::int                           AS year,
                                                     count(*)::int                                               AS rehearsals,
                                                     round((sum(extract(EPOCH FROM ends_at - starts_at)) / 3600.0)::numeric,
                                                           1)                                                    AS hours,
@@ -218,9 +221,9 @@ public static class RecapViews
     /// <summary>Когда собираемся: год × день недели (0 — воскресенье) × час начала.</summary>
     private const string RehearsalTimeView = """
                                              CREATE OR REPLACE VIEW recap_rehearsal_time AS
-                                             SELECT date_part('year', starts_at)::int  AS year,
-                                                    date_part('dow', starts_at)::int   AS weekday,
-                                                    date_part('hour', starts_at)::int  AS start_hour,
+                                             SELECT date_part('year', starts_at AT TIME ZONE 'Europe/Moscow')::int  AS year,
+                                                    date_part('dow', (starts_at AT TIME ZONE 'Europe/Moscow'))::int   AS weekday,
+                                                    date_part('hour', (starts_at AT TIME ZONE 'Europe/Moscow'))::int  AS start_hour,
                                                     count(*)::int                      AS rehearsals
                                              FROM rehearsal_event
                                              GROUP BY 1, 2, 3;
@@ -231,7 +234,7 @@ public static class RecapViews
                                              CREATE OR REPLACE VIEW recap_user_rehearsal AS
                                              SELECT a.user_id,
                                                     e.song_id,
-                                                    date_part('year', e.starts_at)::int AS year,
+                                                    date_part('year', e.starts_at AT TIME ZONE 'Europe/Moscow')::int AS year,
                                                     count(*)::int                       AS rehearsals
                                              FROM rehearsal_event e
                                                       JOIN song_role_assignment a ON a.song_id = e.song_id
