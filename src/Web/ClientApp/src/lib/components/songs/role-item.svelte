@@ -30,7 +30,8 @@
     const PAGE_SIZE = 20;
     // Дебаунс поиска и запас автоподгрузки: хвост списка срабатывает чуть раньше его конца
     const SEARCH_DEBOUNCE_MS = 200;
-    const PREFETCH_MARGIN = "120px 0px";
+    const PREFETCH_PX = 120;
+    const PREFETCH_MARGIN = `${PREFETCH_PX}px 0px`;
 
     let assignOpen = $state(false);
     let query = $state("");
@@ -173,8 +174,8 @@
         return () => observer.disconnect();
     });
 
-    // Короткий список не даёт прокрутки: хвост виден сразу, но повторного пересечения
-    // не будет. Догружаем, пока список не начнёт прокручиваться или не кончатся люди.
+    // Список не прокручивается или до конца осталось меньше запаса — догружаем сами:
+    // в этом случае хвост виден сразу и нового пересечения от скролла уже не будет.
     $effect(() => {
         const el = listEl;
         const more = hasMore;
@@ -183,7 +184,8 @@
         if (!assignOpen || !el || !more || busy || count === 0) return;
 
         const frame = requestAnimationFrame(() => {
-            if (el.scrollHeight <= el.clientHeight + 4) requestMore();
+            const maxScroll = el.scrollHeight - el.clientHeight;
+            if (maxScroll <= 4 || maxScroll - el.scrollTop <= PREFETCH_PX) requestMore();
         });
 
         return () => cancelAnimationFrame(frame);
