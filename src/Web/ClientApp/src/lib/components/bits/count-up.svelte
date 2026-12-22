@@ -31,7 +31,8 @@
     }: Props = $props();
 
     let rootEl = $state<HTMLElement | null>(null);
-    let value = $state(from);
+    // до старта показываем 0: пропс from читается только в анимации (иначе vue-style capture warning)
+    let value = $state(0);
 
     function easeOutCubic(t: number): number {
         return 1 - Math.pow(1 - t, 3);

@@ -115,7 +115,7 @@
                         </div>
                     </div>
                     <div class="recap-hero">
-                        {#if counters}
+                        {#if effects}
                             <BlurText text="Твой год" class="text-4xl font-semibold tracking-tight"/>
                         {:else}
                             <p class="text-4xl font-semibold tracking-tight">Твой год</p>
