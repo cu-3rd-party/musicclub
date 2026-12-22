@@ -85,6 +85,11 @@ public class ApplicationDbContext : DbContext
         get { return Set<RehearsalBooking>(); }
     }
 
+    public DbSet<RehearsalEvent> RehearsalEvents
+    {
+        get { return Set<RehearsalEvent>(); }
+    }
+
     public DbSet<RoomBusySlot> RoomBusySlots
     {
         get { return Set<RoomBusySlot>(); }

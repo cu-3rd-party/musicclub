@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using CuMusicClub.Application.Common.Options;
 using CuMusicClub.Application.Services.Calendar;
+using CuMusicClub.Application.Services.Recap.Rehearsals;
 using CuMusicClub.Application.Services.User;
 using CuMusicClub.Domain.Abstractions;
 using CuMusicClub.Infrastructure.Data;
@@ -107,6 +108,8 @@ public static class DependencyInjection
         builder.Services.AddScoped<IRehearsalReportRepository, RehearsalReportRepository>();
         builder.Services.AddScoped<IRoomBusySlotRepository, RoomBusySlotRepository>();
         builder.Services.AddScoped<IRecapRepository, RecapRepository>();
+        builder.Services.AddScoped<IRehearsalEventRepository, RehearsalEventRepository>();
+        builder.Services.AddScoped<IRehearsalCalendarSource, YandexIcsRehearsalCalendarSource>();
         builder.Services.AddScoped<IRehearsalConflictNotificationRepository, RehearsalConflictNotificationRepository>();
         builder.Services.AddScoped<RoomBusySlotService>();
         builder.Services.AddScoped<IRoomBusySlotService>(sp => sp.GetRequiredService<RoomBusySlotService>());

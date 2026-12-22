@@ -174,7 +174,75 @@ public static class RecapViews
                                        GROUP BY 1, 2;
                                        """;
 
-    /// <summary>Все DDL-стейтменты рекапа в порядке применения (функция — первой).</summary>
+    /// <summary>Итоги репетиций года: всего, часы, разные песни, доля сопоставленных, сборные сборы.</summary>
+    private const string RehearsalYearView = """
+                                            CREATE OR REPLACE VIEW recap_rehearsal_year AS
+                                            SELECT date_part('year', starts_at)::int                          AS year,
+                                                   count(*)::int                                              AS rehearsals,
+                                                   round((sum(extract(EPOCH FROM ends_at - starts_at)) / 3600.0)::numeric,
+                                                         1)                                                   AS hours,
+                                                   count(DISTINCT song_id)::int                               AS songs,
+                                                   count(song_id)::int                                        AS matched,
+                                                   count(*) FILTER (WHERE is_club_event)::int                AS club_events
+                                            FROM rehearsal_event
+                                            GROUP BY 1;
+                                            """;
+
+    /// <summary>Репетиции по месяцам года — столбики «репетиции года».</summary>
+    private const string RehearsalMonthView = """
+                                              CREATE OR REPLACE VIEW recap_rehearsal_month AS
+                                              SELECT date_part('year', starts_at)::int                           AS year,
+                                                     date_part('month', starts_at)::int                          AS month,
+                                                     count(*)::int                                               AS rehearsals,
+                                                     round((sum(extract(EPOCH FROM ends_at - starts_at)) / 3600.0)::numeric,
+                                                           1)                                                    AS hours
+                                              FROM rehearsal_event
+                                              GROUP BY 1, 2;
+                                              """;
+
+    /// <summary>Песня × год: сколько раз репетировали, часы, первая и последняя репетиция.</summary>
+    private const string RehearsalSongView = """
+                                             CREATE OR REPLACE VIEW recap_rehearsal_song AS
+                                             SELECT song_id,
+                                                    date_part('year', starts_at)::int                           AS year,
+                                                    count(*)::int                                               AS rehearsals,
+                                                    round((sum(extract(EPOCH FROM ends_at - starts_at)) / 3600.0)::numeric,
+                                                          1)                                                    AS hours,
+                                                    min(starts_at)                                              AS first_at,
+                                                    max(starts_at)                                              AS last_at
+                                             FROM rehearsal_event
+                                             WHERE song_id IS NOT NULL
+                                             GROUP BY 1, 2;
+                                             """;
+
+    /// <summary>Когда собираемся: год × день недели (0 — воскресенье) × час начала.</summary>
+    private const string RehearsalTimeView = """
+                                             CREATE OR REPLACE VIEW recap_rehearsal_time AS
+                                             SELECT date_part('year', starts_at)::int  AS year,
+                                                    date_part('dow', starts_at)::int   AS weekday,
+                                                    date_part('hour', starts_at)::int  AS start_hour,
+                                                    count(*)::int                      AS rehearsals
+                                             FROM rehearsal_event
+                                             GROUP BY 1, 2, 3;
+                                             """;
+
+    /// <summary>Участник × песня × год: сколько репетиций было у песен его состава.</summary>
+    private const string UserRehearsalView = """
+                                             CREATE OR REPLACE VIEW recap_user_rehearsal AS
+                                             SELECT a.user_id,
+                                                    e.song_id,
+                                                    date_part('year', e.starts_at)::int AS year,
+                                                    count(*)::int                       AS rehearsals
+                                             FROM rehearsal_event e
+                                                      JOIN song_role_assignment a ON a.song_id = e.song_id
+                                             WHERE e.song_id IS NOT NULL
+                                             GROUP BY 1, 2, 3;
+                                             """;
+
+    /// <summary>
+    /// Первая волна DDL (сущности клуба и участников). Список фиксированный:
+    /// его применяет уже выпущенная миграция <c>AddRecapViews</c>, поэтому новые вьюхи сюда не добавляются.
+    /// </summary>
     public static IReadOnlyList<string> Statements { get; } =
     [
         NormalizeRoleFunction,
@@ -191,12 +259,28 @@ public static class RecapViews
     ];
 
     /// <summary>
+    /// Вьюхи репетиций — отдельная миграция: им нужна таблица <c>rehearsal_event</c>,
+    /// а первая волна применяется до создания таблиц.
+    /// </summary>
+    public static IReadOnlyList<string> RehearsalStatements { get; } =
+    [
+        RehearsalYearView,
+        RehearsalMonthView,
+        RehearsalSongView,
+        RehearsalTimeView,
+        UserRehearsalView,
+    ];
+
+    /// <summary>Полный DDL рекапа — для инициализатора и тестовых setup'ов.</summary>
+    public static IReadOnlyList<string> AllStatements { get; } = [.. Statements, .. RehearsalStatements];
+
+    /// <summary>
     /// Создаёт (или пересоздаёт) функцию и вьюхи рекапа. Идемпотентно: можно звать на каждом старте.
     /// Нужно и в Development (EnsureCreated схему вьюх не создаёт), и после миграций в prod.
     /// </summary>
     public static async Task EnsureAsync(DbContext db, CancellationToken cancellationToken = default)
     {
-        foreach (var statement in Statements)
+        foreach (var statement in AllStatements)
             await db.Database.ExecuteSqlRawAsync(statement, cancellationToken);
     }
 }
