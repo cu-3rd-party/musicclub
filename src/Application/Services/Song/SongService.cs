@@ -29,6 +29,8 @@ public partial class SongService(
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
+    private const int DefaultCandidatesPageSize = 20;
+    private const int MaxCandidatesPageSize = 50;
 
     public async Task<ListSongsResultDto> ListAsync(string? query,
         int pageSize,

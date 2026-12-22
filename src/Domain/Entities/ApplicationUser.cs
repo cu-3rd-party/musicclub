@@ -21,7 +21,7 @@ public class ApplicationUser
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
-    public ICollection<RoleTitle> PreferredRoles = [];
+    public ICollection<RoleTitle> PreferredRoles { get; set; } = [];
     public UserPreferences? Preferences;
 
     /// <summary>

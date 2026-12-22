@@ -18,5 +18,5 @@ public class RoleTitle
     /// </summary>
     public string? Svg { get; set; }
 
-    public ICollection<ApplicationUser> Users = [];
+    public ICollection<ApplicationUser> Users { get; set; } = [];
 }

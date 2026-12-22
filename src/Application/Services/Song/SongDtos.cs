@@ -59,7 +59,17 @@ public sealed record PermissionsDto(
     bool EditEvents,
     bool EditTracklists);
 
-public sealed record RoleCandidatesDto(IReadOnlyList<SongUserDto> Users);
+/// <summary>
+/// Страница кандидатов для роли песни. <see cref="Users"/> — сама страница (в режиме assign первым
+/// идёт сам пользователь), <see cref="TotalCount"/> — сколько всего подходящих людей,
+/// <see cref="HasMore"/> — есть ли ещё страницы.
+/// </summary>
+public sealed record RoleCandidatesDto(
+    IReadOnlyList<SongUserDto> Users,
+    int Page = 1,
+    int PageSize = 0,
+    int TotalCount = 0,
+    bool HasMore = false);
 
 public sealed record ListSongsResultDto(IReadOnlyList<SongDto> Songs, string? NextPageToken);
 
