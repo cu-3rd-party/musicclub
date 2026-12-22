@@ -33,13 +33,16 @@
     const initials = $derived((me?.displayName ?? "?").trim().slice(0, 1).toUpperCase());
     const hasRoadie = $derived((me?.roadieAccepted ?? 0) > 0 || (me?.roadieCreated ?? 0) > 0);
     const topRoleSongs = $derived(roles.length > 0 ? roles[0].songs : 1);
-    const monthMax = $derived(Math.max(1, ...(club?.months.map((m) => m.songs) ?? [1])));
-    const busiestDays = $derived(
-        (club?.rehearsalWeekdays ?? [])
+    const monthMax = $derived(Math.max(1, ...(club?.months.map((m) => m.count) ?? [1])));
+    const busiestBookingDays = $derived(
+        (club?.bookingsByWeekday ?? [])
             .slice()
-            .sort((a, b) => b.bookings - a.bookings)
+            .sort((a, b) => b.count - a.count)
             .slice(0, 2),
     );
+    const rehearsals = $derived(club?.rehearsals ?? null);
+    const rehearsalMonthMax = $derived(Math.max(1, ...(rehearsals?.months.map((m) => m.count) ?? [1])));
+    const rehearsalWeekdayMax = $derived(Math.max(1, ...(rehearsals?.weekdays.map((d) => d.count) ?? [1])));
 
     onMount(() => {
         recapAllowed = $authState.user?.recapAllowed === true;
@@ -79,6 +82,15 @@
         if (mod10 === 1 && mod100 !== 11) return "песня";
         if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "песни";
         return "песен";
+    }
+
+    function hoursWord(count: number): string {
+        const value = Math.round(count);
+        const mod10 = value % 10;
+        const mod100 = value % 100;
+        if (mod10 === 1 && mod100 !== 11) return "час";
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "часа";
+        return "часов";
     }
 
     function formatDay(iso: string): string {
@@ -243,15 +255,27 @@
                     </section>
                 {/if}
 
-                {#if me.longestSong}
+                {#if me.rehearsals}
                     <section class="recap-screen snap-start">
-                        <div class="recap-reveal w-full space-y-2" use:reveal={{disabled: !effects}}>
-                            <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">дольше всех в составе</p>
-                            <p class="text-xl font-medium">{me.longestSong.title}</p>
-                            <p class="text-muted-foreground text-sm">{me.longestSong.artist}</p>
-                            <p class="text-muted-foreground text-xs">
-                                с {formatDay(me.longestSong.joinedAt)} · {me.longestSong.days} дней
+                        <div class="recap-reveal w-full space-y-3" use:reveal={{disabled: !effects}}>
+                            <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">репетиции твоих песен</p>
+                            <div class="recap-hero items-end gap-3">
+                                {#if counters}
+                                    <CountUp to={me.rehearsals.rehearsals} duration={1.1} className="recap-number"/>
+                                {:else}
+                                    <span class="recap-number">{me.rehearsals.rehearsals}</span>
+                                {/if}
+                                <span class="text-muted-foreground pb-2 text-sm">раз в зале</span>
+                            </div>
+                            <p class="text-muted-foreground text-sm">
+                                {me.rehearsals.songs} {songsWord(me.rehearsals.songs)} твоего состава репетировали
                             </p>
+                            {#if me.rehearsals.topSongTitle}
+                                <p class="text-sm">
+                                    чаще всех — {me.rehearsals.topSongTitle}
+                                    <span class="text-muted-foreground">· {me.rehearsals.topSongRehearsals} раз</span>
+                                </p>
+                            {/if}
                         </div>
                     </section>
                 {/if}
@@ -315,26 +339,32 @@
                         <dd class="recap-number-sm">{club.totals.roadieAccepted}/{club.totals.roadieCreated}</dd>
                     </div>
                     <div>
-                        <dt class="text-muted-foreground text-xs">репетиций</dt>
+                        <dt class="text-muted-foreground text-xs">репетиций в зале</dt>
                         <dd class="recap-number-sm">{club.totals.rehearsals}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-muted-foreground text-xs">броней через бота</dt>
+                        <dd class="recap-number-sm">{club.totals.bookings}</dd>
                     </div>
                 </dl>
 
-                {#if busiestDays.length > 0}
+                {#if busiestBookingDays.length > 0}
                     <p class="text-muted-foreground recap-reveal mt-3 text-xs" use:reveal={{disabled: !effects}}>
-                        чаще всего репетировали: {busiestDays.map((d) => `${WEEKDAYS[d.weekday]} ${d.bookings}`).join(" · ")}
+                        чаще всего бронировали: {busiestBookingDays.map((d) => `${WEEKDAYS[d.weekday]} ${d.count}`).join(" · ")}
                     </p>
                 {/if}
 
                 <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
                     <p class="text-muted-foreground mb-3 text-xs">песни по месяцам</p>
-                    <div class="flex h-24 items-end gap-1.5">
+                    <div class="mt-3 flex h-20 items-end gap-1.5">
                         {#each club.months as month (month.month)}
-                            <div class="flex flex-1 flex-col items-center gap-1">
-                                <div class="bg-foreground/70 w-full"
-                                     style={`height:${Math.round((month.songs / monthMax) * 100)}%;min-height:1px`}></div>
-                                <span class="text-muted-foreground text-[0.6rem]">{MONTHS[month.month - 1]}</span>
-                            </div>
+                            <div class="bg-foreground/70 flex-1"
+                                 style={`height:${Math.max(1, Math.round((month.count / monthMax) * 100))}%`}></div>
+                        {/each}
+                    </div>
+                    <div class="mt-1 flex gap-1.5">
+                        {#each club.months as month (month.month)}
+                            <span class="text-muted-foreground flex-1 text-center text-[0.6rem]">{MONTHS[month.month - 1]}</span>
                         {/each}
                     </div>
                 </div>
@@ -405,14 +435,79 @@
                     </div>
                 {/if}
 
-                {#if club.oldestSong}
+                {#if rehearsals}
                     <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
-                        <p class="text-muted-foreground mb-2 text-xs">самая старая песня клуба</p>
-                        <p class="text-sm">{club.oldestSong.title}</p>
-                        <p class="text-muted-foreground text-xs">
-                            {club.oldestSong.artist} · {formatDay(club.oldestSong.createdAt)}
-                        </p>
+                        <p class="text-muted-foreground text-xs">репетиции года</p>
+                        <div class="mt-3 flex items-end gap-7">
+                            <div>
+                                <p class="recap-number-sm">{rehearsals.total}</p>
+                                <p class="text-muted-foreground text-xs">репетиций</p>
+                            </div>
+                            <div>
+                                <p class="recap-number-sm">{Math.round(rehearsals.hours)}</p>
+                                <p class="text-muted-foreground text-xs">{hoursWord(rehearsals.hours)} в зале</p>
+                            </div>
+                            <div>
+                                <p class="recap-number-sm">{rehearsals.songs}</p>
+                                <p class="text-muted-foreground text-xs">{songsWord(rehearsals.songs)} в работе</p>
+                            </div>
+                        </div>
+                        <div class="mt-5 flex h-20 items-end gap-1.5">
+                            {#each rehearsals.months as month (month.month)}
+                                <div class="bg-foreground/70 flex-1"
+                                     style={`height:${Math.max(1, Math.round((month.count / rehearsalMonthMax) * 100))}%`}></div>
+                            {/each}
+                        </div>
+                        <div class="mt-1 flex gap-1.5">
+                            {#each rehearsals.months as month (month.month)}
+                                <span class="text-muted-foreground flex-1 text-center text-[0.6rem]">{MONTHS[month.month - 1]}</span>
+                            {/each}
+                        </div>
                     </div>
+
+                    {#if rehearsals.topSongs.length > 0}
+                        <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
+                            <p class="text-muted-foreground mb-3 text-xs">песни в работе</p>
+                            <ol class="space-y-3">
+                                {#each rehearsals.topSongs as song (song.songId)}
+                                    <li class="space-y-1">
+                                        <div class="flex items-baseline justify-between gap-3 text-sm">
+                                            <span class="truncate">{song.title}</span>
+                                            <span class="text-muted-foreground shrink-0 tabular-nums">{song.rehearsals}</span>
+                                        </div>
+                                        <p class="text-muted-foreground text-xs">
+                                            {song.artist} · последняя репетиция {formatDay(song.lastAt)}
+                                        </p>
+                                    </li>
+                                {/each}
+                            </ol>
+                        </div>
+                    {/if}
+
+                    {#if rehearsals.weekdays.length > 0}
+                        <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
+                            <p class="text-muted-foreground mb-3 text-xs">когда собираемся</p>
+                            <ul class="space-y-2">
+                                {#each rehearsals.weekdays as day (day.weekday)}
+                                    <li class="space-y-1">
+                                        <div class="flex items-baseline justify-between text-sm">
+                                            <span>{WEEKDAYS[day.weekday]}</span>
+                                            <span class="text-muted-foreground tabular-nums">{day.count}</span>
+                                        </div>
+                                        <div class="bg-border h-px w-full">
+                                            <div class="bg-foreground/70 h-px"
+                                                 style={`width:${Math.round((day.count / rehearsalWeekdayMax) * 100)}%`}></div>
+                                        </div>
+                                    </li>
+                                {/each}
+                            </ul>
+                            {#if rehearsals.typicalStartHour !== null}
+                                <p class="text-muted-foreground mt-4 text-xs">
+                                    обычное время — {String(rehearsals.typicalStartHour).padStart(2, "0")}:00
+                                </p>
+                            {/if}
+                        </div>
+                    {/if}
                 {/if}
             </div>
         {/if}

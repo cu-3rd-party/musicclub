@@ -16,7 +16,7 @@ public sealed record RecapMeDto(
     int CopilotsTotal,
     int RoadieAccepted,
     int RoadieCreated,
-    RecapLongestSongDto? LongestSong,
+    RecapMyRehearsalsDto? Rehearsals,
     RecapDebutSongDto? DebutSong,
     int? RankTopPercent,
     int? FirstYear);
@@ -27,8 +27,13 @@ public sealed record RecapRoleSongsDto(string Role, int Songs);
 /// <summary>Соигрок: имя, аватар и число общих песен.</summary>
 public sealed record RecapCopilotDto(Guid UserId, string DisplayName, string? AvatarUrl, int SharedSongs);
 
-/// <summary>Песня, в которой участник дольше всех: когда вступил и сколько дней в составе.</summary>
-public sealed record RecapLongestSongDto(string Title, string Artist, DateTimeOffset JoinedAt, int Days);
+/// <summary>Репетиции песен состава участника за год.</summary>
+public sealed record RecapMyRehearsalsDto(
+    int Rehearsals,
+    int Songs,
+    string? TopSongTitle,
+    string? TopSongArtist,
+    int TopSongRehearsals);
 
 /// <summary>Песня-премьера года с самым большим составом, где участник в составе.</summary>
 public sealed record RecapDebutSongDto(string Title, string Artist, int People, DateTimeOffset CreatedAt);
@@ -41,12 +46,12 @@ public sealed record RecapClubDto(
     IReadOnlyList<RecapLineupDto> BiggestLineups,
     IReadOnlyList<RecapClubRoleDto> RolesYear,
     IReadOnlyList<RecapMonthDto> Months,
-    IReadOnlyList<RecapWeekdayDto> RehearsalWeekdays,
+    IReadOnlyList<RecapWeekdayDto> BookingsByWeekday,
+    RecapRehearsalsDto? Rehearsals,
     RecapOrchestraDto? OrchestraPerson,
-    RecapRoadieOfYearDto? RoadieOfYear,
-    RecapOldestSongDto? OldestSong);
+    RecapRoadieOfYearDto? RoadieOfYear);
 
-/// <summary>Итоги года: песни, участники, роли, роуди, репетиции.</summary>
+/// <summary>Итоги года: песни, участники, роли, роуди, репетиции и брони.</summary>
 public sealed record RecapClubTotalsDto(
     int SongsInYear,
     int SongsTotal,
@@ -54,7 +59,8 @@ public sealed record RecapClubTotalsDto(
     int Assignments,
     int RoadieAccepted,
     int RoadieCreated,
-    int Rehearsals);
+    int Rehearsals,
+    int Bookings);
 
 /// <summary>Артист и число его песен года.</summary>
 public sealed record RecapArtistDto(string Artist, int Songs);
@@ -65,11 +71,11 @@ public sealed record RecapLineupDto(Guid SongId, string Title, string Artist, in
 /// <summary>Нормализованная роль года: назначения и разные песни.</summary>
 public sealed record RecapClubRoleDto(string Role, int Assignments, int Songs);
 
-/// <summary>Месяц года и число добавленных песен.</summary>
-public sealed record RecapMonthDto(int Month, int Songs);
+/// <summary>Месяц года и число (песен или репетиций).</summary>
+public sealed record RecapMonthDto(int Month, int Count);
 
-/// <summary>Брони репетиций в этот день недели (0 — воскресенье).</summary>
-public sealed record RecapWeekdayDto(int Weekday, int Bookings);
+/// <summary>События в этот день недели (0 — воскресенье).</summary>
+public sealed record RecapWeekdayDto(int Weekday, int Count);
 
 /// <summary>«Человек-оркестр»: больше всех разных ролей за год.</summary>
 public sealed record RecapOrchestraDto(Guid UserId, string DisplayName, string? AvatarUrl, int Roles, int Songs);
@@ -77,5 +83,23 @@ public sealed record RecapOrchestraDto(Guid UserId, string DisplayName, string? 
 /// <summary>Роуди года: больше всех принятых заявок.</summary>
 public sealed record RecapRoadieOfYearDto(Guid UserId, string DisplayName, string? AvatarUrl, int Accepted, int Created);
 
-/// <summary>Самая старая песня в системе.</summary>
-public sealed record RecapOldestSongDto(string Title, string Artist, DateTimeOffset CreatedAt);
+/// <summary>Репетиции года из календаря зала: итоги, месяцы, топ песен, когда собираемся.</summary>
+public sealed record RecapRehearsalsDto(
+    int Total,
+    double Hours,
+    int Songs,
+    int Matched,
+    int ClubEvents,
+    IReadOnlyList<RecapMonthDto> Months,
+    IReadOnlyList<RecapRehearsalSongDto> TopSongs,
+    IReadOnlyList<RecapWeekdayDto> Weekdays,
+    int? TypicalStartHour,
+    int TypicalStartRehearsals);
+
+/// <summary>Песня и число её репетиций за год.</summary>
+public sealed record RecapRehearsalSongDto(
+    Guid SongId,
+    string Title,
+    string Artist,
+    int Rehearsals,
+    DateTimeOffset LastAt);
