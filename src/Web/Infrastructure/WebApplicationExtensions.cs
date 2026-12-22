@@ -1,6 +1,7 @@
 using CuMusicClub.Web.Endpoints.v1.Auth;
 using CuMusicClub.Web.Endpoints.v1.Calendar;
 using CuMusicClub.Web.Endpoints.v1.Data;
+using CuMusicClub.Web.Endpoints.v1.Recap;
 using CuMusicClub.Web.Endpoints.v1.Songs;
 using CuMusicClub.Web.Endpoints.v1.Users;
 using CuMusicClub.Web.Endpoints.v1.YandexLogin;
@@ -34,6 +35,16 @@ public static class WebApplicationExtensions
             .WithTags("Calendar"));
 
         YandexLoginEndpoints.Map(v1.MapGroup("/yandex-login").WithTags("YandexLogin"));
+
+        // Рекап года. Канонический путь — /api/v1/recap (как остальные эндпоинты мини-аппки);
+        // короткий алиас /api/recap оставлен, потому что он зафиксирован в постановке задачи.
+        Recap.Map(v1
+            .MapGroup("/recap")
+            .WithTags("Recap"));
+
+        Recap.Map(app
+            .MapGroup("/api/recap")
+            .WithTags("Recap"));
 
         return app;
     }
