@@ -49,6 +49,14 @@ public static class DependencyInjection
         builder.Services.Configure<BotOptions>(builder.Configuration.GetSection(BotOptions.SectionName));
         builder.Services.Configure<RehearsalReportOptions>(
             builder.Configuration.GetSection(RehearsalReportOptions.SectionName));
+        // Доступ к рекапу: список логинов задаётся CSV (Recap__AllowedUserNames="a,b"), а штатный
+        // биндер массив из строки не собирает — разбираем сами. Ключа нет — остаётся дефолт из кода.
+        builder.Services.Configure<RecapOptions>(options =>
+        {
+            var allowed = builder.Configuration
+                .GetSection(RecapOptions.SectionName)[nameof(RecapOptions.AllowedUserNames)];
+            if (allowed is not null) options.AllowedUserNames = RecapOptions.ParseAllowedUserNames(allowed);
+        });
         builder.Services.AddScoped<BotUpdateHandler>();
         builder.Services.AddScoped<BotRehearsalCommandsHandler>();
         builder.Services.AddScoped<BotScheduleCommandsHandler>();

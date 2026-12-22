@@ -6,16 +6,21 @@
     import SparklesIcon from "@lucide/svelte/icons/sparkles";
     import YandexLoginModal from "$lib/components/YandexLoginModal.svelte";
     import {getYandexLogin, type YandexLoginDto} from "$lib/api/yandex-login";
+    import {authState} from "$lib/auth/store";
     import {onMount} from "svelte";
 
     let {children} = $props();
 
-    const navItems = [
+    // «Рекап» пока обкатывается: пункт показываем только тем, кому он открыт
+    // (флаг приходит в профиле — отдельного запроса на страницу не делаем).
+    const navItems = $derived([
         {label: "Песни", href: "/app/songs", icon: MusicIcon},
         {label: "Календарь", href: "/app/calendar", icon: CalendarIcon},
-        {label: "Рекап", href: "/app/wrapped", icon: SparklesIcon},
+        ...($authState.user?.recapAllowed === true
+            ? [{label: "Рекап", href: "/app/wrapped", icon: SparklesIcon}]
+            : []),
         {label: "Профиль", href: "/app/profile", icon: UserIcon},
-    ];
+    ]);
 
     let showModal = $state(false);
     let yandexLogin = $state<YandexLoginDto | null>(null);

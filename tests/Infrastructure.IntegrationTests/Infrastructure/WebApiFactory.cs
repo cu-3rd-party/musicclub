@@ -22,10 +22,12 @@ public class WebApiFactory : WebApplicationFactory<Program>
     public const string TestWebhookSecret = "test-webhook-secret";
 
     private readonly string _connectionString;
+    private readonly IReadOnlyDictionary<string, string?> _settings;
 
-    public WebApiFactory(string connectionString)
+    public WebApiFactory(string connectionString, IReadOnlyDictionary<string, string?>? settings = null)
     {
         _connectionString = connectionString;
+        _settings = settings ?? new Dictionary<string, string?>();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -38,6 +40,8 @@ public class WebApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Telegram:WebhookUrl", "https://musicclub.example.com/api/telegram/webhook");
         builder.UseSetting("Telegram:WebhookSecret", TestWebhookSecret);
         builder.UseSetting("Security:Secret", "integration-tests-secret-that-is-long-enough-for-hs256");
+
+        foreach (var (key, value) in _settings) builder.UseSetting(key, value);
 
         var oidc = $"Auth:Oidc:{TestOidcProvider}:";
         builder.UseSetting(oidc + "DisplayName", "Test IdP");

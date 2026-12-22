@@ -15,6 +15,9 @@ public class FunctionalTestSetup
 
     internal static IServiceScopeFactory ScopeFactory { get; private set; } = null!;
     internal static DatabaseResetter? DbResetter { get; private set; }
+
+    /// <summary>Строка подключения тестовой БД — нужна тестам, поднимающим своё приложение с другим конфигом.</summary>
+    internal static string ConnectionString { get; private set; } = null!;
     internal static WebApiFactory Factory
     {
         get { return _factory!; }
@@ -43,6 +46,7 @@ public class FunctionalTestSetup
         }
 
         _factory = new WebApiFactory(connectionString);
+        ConnectionString = connectionString;
         ScopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();
 
         using var scope = ScopeFactory.CreateScope();
