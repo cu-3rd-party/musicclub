@@ -26,7 +26,7 @@ public class RecapMigrationTests : TestBase
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         var count = await db.Database
-            .SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_views WHERE schemaname = 'public' AND viewname LIKE 'recap\\_%'""")
+            .SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_views WHERE schemaname = 'public' AND viewname LIKE 'recap_%'""")
             .SingleAsync();
 
         count.ShouldBe(10);
