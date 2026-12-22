@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CuMusicClub.Application.Services.Song;
 using NUnit.Framework;
 using Shouldly;
@@ -33,6 +34,54 @@ public class YandexMusicCoverServiceTests
         public void NotYandexLink_ReturnsNull(string? link)
         {
             YandexMusicCoverService.BuildEndpoint(link).ShouldBeNull();
+        }
+    }
+
+    [TestFixture]
+    public class ExtractCoverUriTests
+    {
+        [Test]
+        public void TrackResponse_ArrayResult()
+        {
+            using var json = JsonDocument.Parse("""
+                {"result": [{"id": "81581652", "coverUri": "avatars.yandex.net/get-music-content/1/a/%%"}]}
+                """);
+
+            YandexMusicCoverService.ExtractCoverUri(json.RootElement)
+                .ShouldBe("https://avatars.yandex.net/get-music-content/1/a/1000x1000");
+        }
+
+        [Test]
+        public void AlbumResponse_ObjectResult()
+        {
+            using var json = JsonDocument.Parse("""
+                {"result": {"id": 4050961, "coverUri": "avatars.yandex.net/get-music-content/97284/200b5e62.a.4050961-1/%%"}}
+                """);
+
+            YandexMusicCoverService.ExtractCoverUri(json.RootElement)
+                .ShouldBe("https://avatars.yandex.net/get-music-content/97284/200b5e62.a.4050961-1/1000x1000");
+        }
+
+        [Test]
+        public void WithoutCoverUri_UsesOgImage()
+        {
+            using var json = JsonDocument.Parse("""
+                {"result": [{"id": "1", "coverUri": null, "ogImage": "//avatars.yandex.net/get-music-content/1/b/%%"}]}
+                """);
+
+            YandexMusicCoverService.ExtractCoverUri(json.RootElement)
+                .ShouldBe("https://avatars.yandex.net/get-music-content/1/b/1000x1000");
+        }
+
+        [TestCase("""{"result": []}""", Description = "трек не найден")]
+        [TestCase("""{"result": null}""")]
+        [TestCase("""{"error": {"name": "Unavailable For Legal Reasons"}}""")]
+        [TestCase("""{"result": {"coverUri": null}}""")]
+        public void NothingToTake_ReturnsNull(string body)
+        {
+            using var json = JsonDocument.Parse(body);
+
+            YandexMusicCoverService.ExtractCoverUri(json.RootElement).ShouldBeNull();
         }
     }
 

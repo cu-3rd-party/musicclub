@@ -51,12 +51,30 @@ public sealed class YandexMusicCoverService : IYandexMusicCoverService
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
-        if (!json.RootElement.TryGetProperty("result", out var result) ||
-            result.ValueKind != JsonValueKind.Array ||
-            result.GetArrayLength() == 0)
-            return null;
+        return ExtractCoverUri(json.RootElement);
+    }
 
-        var item = result[0];
+    /// <summary>
+    /// Обложка из ответа API: у треков <c>result</c> — массив, у альбомов — объект.
+    /// </summary>
+    public static string? ExtractCoverUri(JsonElement root)
+    {
+        if (!root.TryGetProperty("result", out var result)) return null;
+
+        JsonElement item;
+        switch (result.ValueKind)
+        {
+            case JsonValueKind.Array:
+                if (result.GetArrayLength() == 0) return null;
+                item = result[0];
+                break;
+            case JsonValueKind.Object:
+                item = result;
+                break;
+            default:
+                return null;
+        }
+
         var coverUri = item.TryGetProperty("coverUri", out var cover) ? cover.GetString() : null;
         if (string.IsNullOrWhiteSpace(coverUri))
             coverUri = item.TryGetProperty("ogImage", out var ogImage) ? ogImage.GetString() : null;
