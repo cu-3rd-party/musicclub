@@ -25,11 +25,20 @@
         onupdated?: (song: Song) => void;
     } = $props();
 
+    // Размер страницы кандидатов (на сервере ограничен сверху)
+    const PAGE_SIZE = 20;
+
     let assignOpen = $state(false);
     let query = $state("");
     let candidates = $state<SongUser[]>([]);
+    let loadedPage = $state(0);
+    let totalCount = $state(0);
+    let hasMore = $state(false);
     let loadingCandidates = $state(false);
+    let loadingMore = $state(false);
     let acting = $state(false);
+    // Номер последнего запроса: ответы на устаревшие запросы (старый поиск) игнорируем
+    let requestId = 0;
 
     const isVacant = $derived(role.assignment === null);
     const member = $derived(role.assignment?.user ?? null);
@@ -42,31 +51,78 @@
     const canRemoveMember = $derived(
         member !== null && currentUser !== null && removableUserIds.has(member.id)
     );
+    const remaining = $derived(Math.max(totalCount - candidates.length, 0));
 
-    // При открытии поповера и при изменении поиска (с дебаунсом) грузим кандидатов.
+    // При открытии поповера и при изменении поиска (с дебаунсом) грузим первую страницу.
     $effect(() => {
         if (!assignOpen || !isVacant || !canAssign) return;
 
+        const search = query;
         const handle = setTimeout(() => {
-            loadCandidates();
-        }, 150);
+            loadPage(search, true);
+        }, 200);
 
         return () => clearTimeout(handle);
     });
 
-    async function loadCandidates() {
-        loadingCandidates = true;
-        try {
-            const result = await getRoleCandidates(
-                songId,
-                role.id,
-                query || undefined,
-                "assign",
-            );
-            candidates = result.users;
-        } finally {
-            loadingCandidates = false;
+    // reset = true — новая выборка с первой страницы, иначе догружаем следующую
+    async function loadPage(search: string, reset: boolean) {
+        const nextPage = reset ? 1 : loadedPage + 1;
+        const token = ++requestId;
+
+        if (reset) {
+            loadingCandidates = true;
+        } else {
+            loadingMore = true;
         }
+
+        try {
+            const result = await getRoleCandidates(songId, role.id, {
+                query: search.trim() || undefined,
+                mode: "assign",
+                page: nextPage,
+                pageSize: PAGE_SIZE,
+            });
+
+            // Пока грузили, поиск успел измениться — этот ответ уже не нужен
+            if (token !== requestId) return;
+
+            const known = new Set(candidates.map((u) => u.id));
+            candidates = reset
+                ? result.users
+                : [...candidates, ...result.users.filter((u) => !known.has(u.id))];
+            loadedPage = result.page;
+            totalCount = result.totalCount;
+            hasMore = result.hasMore;
+        } catch (err) {
+            if (token !== requestId) return;
+            console.error(err);
+            if (reset) {
+                // Не показываем результаты прошлого поиска как ответ на новый
+                candidates = [];
+                totalCount = 0;
+                hasMore = false;
+            }
+        } finally {
+            if (token === requestId) {
+                loadingCandidates = false;
+                loadingMore = false;
+            }
+        }
+    }
+
+    function loadMore() {
+        if (loadingCandidates || loadingMore || !hasMore) return;
+        loadPage(query, false);
+    }
+
+    // При закрытии поиск сбрасывается, чтобы следующее открытие начиналось с первой страницы
+    function resetSearch() {
+        query = "";
+        candidates = [];
+        loadedPage = 0;
+        totalCount = 0;
+        hasMore = false;
     }
 
     async function assign(user: SongUser) {
@@ -104,7 +160,7 @@
 
 {#if isVacant}
     {#if canAssign}
-        <Popover.Root bind:open={assignOpen}>
+        <Popover.Root bind:open={assignOpen} onOpenChange={(open) => !open && resetSearch()}>
             <Popover.Trigger
                 class="flex w-full items-center justify-between gap-3 rounded-lg bg-muted/50 p-3 text-left transition-colors hover:bg-muted cursor-pointer disabled:opacity-60"
                 disabled={acting}
@@ -127,67 +183,73 @@
             <Popover.Content align="end" class="w-72">
                 <Popover.Header>
                     <Popover.Title>{role.title}</Popover.Title>
-                    <Popover.Description>Кого назначить на роль</Popover.Description>
+                    <Popover.Description>
+                        {#if totalCount > 0}
+                            Кого назначить · {totalCount} чел.
+                        {:else}
+                            Кого назначить на роль
+                        {/if}
+                    </Popover.Description>
                 </Popover.Header>
 
-                <Command.Root>
-                    {#if loadingCandidates && query === ""}
-                        <div class="space-y-1 px-1 pb-1">
-                            <Skeleton class="h-8 w-full rounded-md"/>
-                            <div class="space-y-1">
-                                {#each [0, 1, 2, 3] as item (item)}
-                                    <div
-                                        class="flex items-center gap-2 px-2 py-1.5"
-                                    >
-                                        <Skeleton class="size-6 rounded-full"/>
-                                        <Skeleton class="h-4 w-24"/>
-                                    </div>
-                                {/each}
-                            </div>
-                        </div>
-                    {:else}
-                        <Command.Input bind:value={query} placeholder="Поиск участника..."/>
-                        <Command.List>
+                <Command.Root shouldFilter={false}>
+                    <Command.Input bind:value={query} placeholder="Поиск участника..."/>
+                    <Command.List>
+                        {#if loadingCandidates && candidates.length === 0}
+                            {#each [0, 1, 2, 3] as item (item)}
+                                <div class="flex items-center gap-2 px-2 py-1.5">
+                                    <Skeleton class="size-6 rounded-full"/>
+                                    <Skeleton class="h-4 w-24"/>
+                                </div>
+                            {/each}
+                        {:else if !loadingCandidates && candidates.length === 0}
+                            <Command.Empty>
+                                {query.trim() ? "Никого не нашли" : "Никого нельзя назначить"}
+                            </Command.Empty>
+                        {:else}
                             {#if loadingCandidates}
-                                {#each [0, 1, 2] as item (item)}
-                                    <div
-                                        class="flex items-center gap-2 px-2 py-1.5"
-                                    >
-                                        <Skeleton class="size-6 rounded-full"/>
-                                        <Skeleton class="h-4 w-24"/>
-                                    </div>
-                                {/each}
-                            {:else if candidates.length === 0}
-                                <Command.Empty>Никого нельзя назначить</Command.Empty>
-                            {:else}
-                                {#each candidates as user (user.id)}
-                                    <Command.Item
-                                        value={user.displayName}
-                                        onSelect={() => assign(user)}
-                                        disabled={acting}
-                                    >
-                                        <Avatar.Root class="size-6">
-                                            <Avatar.Image
-                                                src={user.avatarUrl}
-                                                alt={user.displayName}
-                                            />
-                                            <Avatar.Fallback class="text-xs">
-                                                {getInitials(user.displayName)}
-                                            </Avatar.Fallback>
-                                        </Avatar.Root>
-                                        <span class="truncate">{user.displayName}</span>
-                                        {#if user.id === currentUser?.id}
-                                            <Badge
-                                                variant="ghost"
-                                                class="ml-auto shrink-0"
-                                            >
-                                                вы
-                                            </Badge>
-                                        {/if}
-                                    </Command.Item>
-                                {/each}
+                                <div class="px-2 py-1 text-xs text-muted-foreground">
+                                    Ищем…
+                                </div>
                             {/if}
-                        </Command.List>
+                            {#each candidates as user (user.id)}
+                                <Command.Item
+                                    value={user.id}
+                                    onSelect={() => assign(user)}
+                                    disabled={acting}
+                                >
+                                    <Avatar.Root class="size-6">
+                                        <Avatar.Image
+                                            src={user.avatarUrl}
+                                            alt={user.displayName}
+                                        />
+                                        <Avatar.Fallback class="text-xs">
+                                            {getInitials(user.displayName)}
+                                        </Avatar.Fallback>
+                                    </Avatar.Root>
+                                    <span class="truncate">{user.displayName}</span>
+                                    {#if user.id === currentUser?.id}
+                                        <Badge
+                                            variant="ghost"
+                                            class="ml-auto shrink-0"
+                                        >
+                                            вы
+                                        </Badge>
+                                    {/if}
+                                </Command.Item>
+                            {/each}
+                        {/if}
+                    </Command.List>
+
+                    {#if hasMore}
+                        <button
+                            type="button"
+                            class="mt-1 w-full rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+                            onclick={loadMore}
+                            disabled={loadingMore}
+                        >
+                            {loadingMore ? "Загружаем…" : `Показать ещё${remaining > 0 ? ` (${remaining})` : ""}`}
+                        </button>
                     {/if}
                 </Command.Root>
             </Popover.Content>

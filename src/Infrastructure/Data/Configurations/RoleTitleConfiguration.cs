@@ -19,10 +19,10 @@ public class RoleTitleConfiguration : IEntityTypeConfiguration<RoleTitle>
 
         builder.HasMany(t => t.Users)
             .WithMany(u => u.PreferredRoles)
-            .UsingEntity(
+            .UsingEntity<Dictionary<string, object>>(
                 "UserRolePreference",
-                t => t.HasOne(typeof(ApplicationUser)).WithMany().HasForeignKey("ApplicationUserId"),
-                t => t.HasOne(typeof(RoleTitle)).WithMany().HasForeignKey("PreferredRoleId"),
+                j => j.HasOne<ApplicationUser>().WithMany().HasForeignKey("ApplicationUserId"),
+                j => j.HasOne<RoleTitle>().WithMany().HasForeignKey("PreferredRoleId"),
                 j =>
                 {
                     j.ToTable("users_preferred_roles");

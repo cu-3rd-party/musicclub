@@ -7,6 +7,12 @@ namespace CuMusicClub.Infrastructure.IntegrationTests;
 [SetUpFixture]
 public class FunctionalTestSetup
 {
+    /// <summary>
+    /// Строка подключения к уже запущенному Postgres. Нужна только в окружениях без Docker
+    /// (контейнер поднять нельзя); если не задана — поднимаем Testcontainers, как в CI.
+    /// </summary>
+    private const string ExternalPostgresVariable = "MUSICCLUB_TEST_POSTGRES";
+
     internal static IServiceScopeFactory ScopeFactory { get; private set; } = null!;
     internal static DatabaseResetter? DbResetter { get; private set; }
     internal static WebApiFactory Factory
@@ -20,25 +26,30 @@ public class FunctionalTestSetup
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
-        // Как в проде (CNPG pg-grm): PostgreSQL 18, initdb с locale C
-        _container = new PostgreSqlBuilder("postgres:18-alpine")
-            .WithEnvironment("POSTGRES_INITDB_ARGS", "--locale=C --encoding=UTF8")
-            .WithDatabase("musicclub_test")
-            .WithUsername("postgres")
-            .WithPassword("postgres")
-            .WithCleanUp(true)
-            .Build();
+        var connectionString = Environment.GetEnvironmentVariable(ExternalPostgresVariable);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            // Как в проде (CNPG pg-grm): PostgreSQL 18, initdb с locale C
+            _container = new PostgreSqlBuilder("postgres:18-alpine")
+                .WithEnvironment("POSTGRES_INITDB_ARGS", "--locale=C --encoding=UTF8")
+                .WithDatabase("musicclub_test")
+                .WithUsername("postgres")
+                .WithPassword("postgres")
+                .WithCleanUp(true)
+                .Build();
 
-        await _container.StartAsync();
+            await _container.StartAsync();
+            connectionString = _container.GetConnectionString();
+        }
 
-        _factory = new WebApiFactory(_container.GetConnectionString());
+        _factory = new WebApiFactory(connectionString);
         ScopeFactory = _factory.Services.GetRequiredService<IServiceScopeFactory>();
 
         using var scope = ScopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await context.Database.EnsureCreatedAsync();
 
-        DbResetter = await DatabaseResetter.CreateAsync(_container.GetConnectionString());
+        DbResetter = await DatabaseResetter.CreateAsync(connectionString);
     }
 
     [OneTimeTearDown]

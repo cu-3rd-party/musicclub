@@ -5,6 +5,7 @@ import type {
     ListSongsParams,
     ListSongsResult,
     RoleCandidates,
+    RoleCandidatesList,
     RolePayload,
     Song,
     UpdateSongPayload,
@@ -74,15 +75,25 @@ export async function leaveSongRole(
     return response.data;
 }
 
+export type RoleCandidatesParams = {
+    query?: string;
+    mode?: "assign" | "remove";
+    page?: number;
+    pageSize?: number;
+};
+
+/**
+ * Страница кандидатов на роль. Серверная пагинация и поиск: в режиме assign
+ * люди с ролями, совпадающими с ролью песни, идут первыми.
+ */
 export async function getRoleCandidates(
     songId: UUID,
     roleId: UUID,
-    query?: string,
-    mode?: "assign" | "remove",
+    params: RoleCandidatesParams = {},
 ): Promise<RoleCandidates> {
     const response = await api.get<RoleCandidates>(
         `/api/v1/songs/${songId}/roles/${roleId}/candidates`,
-        { params: { query, mode } },
+        { params },
     );
 
     return response.data;
@@ -91,8 +102,8 @@ export async function getRoleCandidates(
 export async function getRoadieCandidates(
     songId: UUID,
     query?: string,
-): Promise<RoleCandidates> {
-    const response = await api.get<RoleCandidates>(
+): Promise<RoleCandidatesList> {
+    const response = await api.get<RoleCandidatesList>(
         `/api/v1/songs/${songId}/roadie/candidates`,
         { params: { query } },
     );

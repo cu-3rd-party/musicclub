@@ -65,7 +65,17 @@ export type RolePayload = {
     actorUserId: UUID;
 };
 
+/** Страница кандидатов на роль: серверная пагинация, totalCount — сколько всего подходящих. */
 export type RoleCandidates = {
+    users: SongUser[];
+    page: number;
+    pageSize: number;
+    totalCount: number;
+    hasMore: boolean;
+};
+
+/** Кандидаты на роль роуди: список небольшой (право roadie.manage), без пагинации. */
+export type RoleCandidatesList = {
     users: SongUser[];
 };
 
