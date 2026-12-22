@@ -6,6 +6,7 @@ const PAGE_BY_START_PARAM: Record<string, string> = {
     songs: "/app/songs",
     calendar: "/app/calendar",
     profile: "/app/profile",
+    wrapped: "/app/wrapped",
 };
 
 const SONG_START_PARAM_PREFIX = "song_";

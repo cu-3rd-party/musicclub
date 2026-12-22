@@ -3,6 +3,7 @@
     import MusicIcon from "@lucide/svelte/icons/music";
     import UserIcon from "@lucide/svelte/icons/user";
     import CalendarIcon from "@lucide/svelte/icons/calendar";
+    import SparklesIcon from "@lucide/svelte/icons/sparkles";
     import YandexLoginModal from "$lib/components/YandexLoginModal.svelte";
     import {getYandexLogin, type YandexLoginDto} from "$lib/api/yandex-login";
     import {onMount} from "svelte";
@@ -12,6 +13,7 @@
     const navItems = [
         {label: "Песни", href: "/app/songs", icon: MusicIcon},
         {label: "Календарь", href: "/app/calendar", icon: CalendarIcon},
+        {label: "Рекап", href: "/app/wrapped", icon: SparklesIcon},
         {label: "Профиль", href: "/app/profile", icon: UserIcon},
     ];
 
