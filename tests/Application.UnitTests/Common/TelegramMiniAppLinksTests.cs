@@ -18,8 +18,6 @@ public class TelegramMiniAppLinksTests
     [TestCase("cumusicclubbot", "club", null, "https://t.me/cumusicclubbot/club")]
     [TestCase("cumusicclubbot", "club", "song_42", "https://t.me/cumusicclubbot/club?startapp=song_42")]
     [TestCase("@cumusicclubbot", "/club/", "song_42", "https://t.me/cumusicclubbot/club?startapp=song_42")]
-    [TestCase("cumusicclubbot", "", "calendar", "https://t.me/cumusicclubbot?startapp=calendar")]
-    [TestCase("cumusicclubbot", " ", null, "https://t.me/cumusicclubbot")]
     public void BuildsDeepLink(string username, string shortName, string? startParam, string expected)
     {
         TelegramMiniAppLinks
@@ -34,6 +32,17 @@ public class TelegramMiniAppLinksTests
     {
         TelegramMiniAppLinks
             .Build(Options(username, "club"), "song_42")
+            .ShouldBeEmpty();
+    }
+
+    // Без короткого имени мини-аппки deep-link не собрать — шлём прежнюю ссылку на сайт
+    [TestCase("")]
+    [TestCase("  ")]
+    [TestCase("/")]
+    public void NoShortName_ReturnsEmpty(string shortName)
+    {
+        TelegramMiniAppLinks
+            .Build(Options("cumusicclubbot", shortName), "song_42")
             .ShouldBeEmpty();
     }
 }

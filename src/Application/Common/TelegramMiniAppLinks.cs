@@ -18,13 +18,12 @@ public static class TelegramMiniAppLinks
     public static string Build(TelegramOptions options, string? startParam = null)
     {
         var username = options.BotUsername.Trim().TrimStart('@');
-        if (username.Length == 0)
+        var shortName = options.MiniAppShortName.Trim().Trim('/');
+        if (username.Length == 0 || shortName.Length == 0)
             return string.Empty;
 
-        var shortName = options.MiniAppShortName.Trim().Trim('/');
-        var path = shortName.Length > 0 ? $"/{shortName}" : string.Empty;
         var query = string.IsNullOrWhiteSpace(startParam) ? string.Empty : $"?startapp={startParam}";
 
-        return $"https://t.me/{username}{path}{query}";
+        return $"https://t.me/{username}/{shortName}{query}";
     }
 }
