@@ -106,6 +106,7 @@ public static class DependencyInjection
         builder.Services.AddScoped<IYandexLoginGuessRepository, YandexLoginGuessRepository>();
         builder.Services.AddScoped<IRehearsalReportRepository, RehearsalReportRepository>();
         builder.Services.AddScoped<IRoomBusySlotRepository, RoomBusySlotRepository>();
+        builder.Services.AddScoped<IRecapRepository, RecapRepository>();
         builder.Services.AddScoped<IRehearsalConflictNotificationRepository, RehearsalConflictNotificationRepository>();
         builder.Services.AddScoped<RoomBusySlotService>();
         builder.Services.AddScoped<IRoomBusySlotService>(sp => sp.GetRequiredService<RoomBusySlotService>());

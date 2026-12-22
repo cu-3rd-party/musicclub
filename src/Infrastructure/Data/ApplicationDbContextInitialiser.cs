@@ -43,6 +43,10 @@ public class ApplicationDbContextInitialiser(
             await EnsureDatabaseExistsAsync();
 
             await MigrateOrCreateSchemaAsync();
+
+            // Вьюхи рекапа: EnsureCreated их не создаёт, а миграция в Development не применяется —
+            // прогоняем идемпотентный DDL всегда, чтобы /api/v1/recap не отдавал 500 на dev-стенде.
+            await RecapViews.EnsureAsync(db);
         }
         catch (Exception ex)
         {

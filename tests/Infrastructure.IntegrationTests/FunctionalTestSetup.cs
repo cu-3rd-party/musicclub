@@ -48,6 +48,8 @@ public class FunctionalTestSetup
         using var scope = ScopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await context.Database.EnsureCreatedAsync();
+        // Вьюхи рекапа не входят в EnsureCreated — создаём тем же DDL, что и миграция.
+        await RecapViews.EnsureAsync(context);
 
         DbResetter = await DatabaseResetter.CreateAsync(connectionString);
     }
