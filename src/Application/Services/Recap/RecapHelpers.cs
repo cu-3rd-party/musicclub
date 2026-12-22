@@ -1,3 +1,5 @@
+using CuMusicClub.Domain.Abstractions;
+
 namespace CuMusicClub.Application.Services.Recap;
 
 /// <summary>
@@ -33,3 +35,44 @@ public static class RecapRank
         return Math.Clamp(rounded, 5, 100);
     }
 }
+
+/// <summary>
+/// Гистограмма «когда я репетировал»: 24 столбика по часу начала репетиции (0–23, Europe/Moscow).
+/// SQL отдаёт только непустые часы — нули и пиковый час добираем здесь, чтобы фронт получал готовый массив.
+/// </summary>
+public static class RecapHours
+{
+    public const int HoursInDay = 24;
+
+    /// <summary>Раскладывает строки «час → число репетиций» по массиву из 24 столбиков и находит пик.</summary>
+    public static RecapHourStats Build(IEnumerable<RecapUserRehearsalHour> rows)
+    {
+        Guard.Against.Null(rows);
+
+        var byHour = new int[HoursInDay];
+        foreach (var row in rows)
+        {
+            if (row.StartHour is < 0 or >= HoursInDay) continue;
+            byHour[row.StartHour] += row.Rehearsals;
+        }
+
+        return new RecapHourStats(byHour, PeakHour(byHour));
+    }
+
+    /// <summary>Час с максимумом репетиций; при равенстве — ранний. Нет репетиций — <c>null</c>.</summary>
+    public static int? PeakHour(IReadOnlyList<int> byHour)
+    {
+        Guard.Against.Null(byHour);
+
+        var peak = 0;
+        for (var hour = 1; hour < byHour.Count; hour++)
+            if (byHour[hour] > byHour[peak])
+                peak = hour;
+
+        return byHour.Count > 0 && byHour[peak] > 0 ? peak : null;
+    }
+}
+
+/// <summary>24 столбика «час → репетиции» и пиковый час (<c>null</c>, если репетиций нет).</summary>
+public sealed record RecapHourStats(IReadOnlyList<int> ByHour, int? PeakHour);
+

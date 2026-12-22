@@ -21,6 +21,7 @@ public class RecapMigrationTests : TestBase
         migrations.ShouldContain("20261222120000_AddRecapViews");
         migrations.ShouldContain("20261222180000_AddRehearsalEvent");
         migrations.ShouldContain("20261222181000_AddRecapRehearsalViews");
+        migrations.ShouldContain("20261222190000_AddRecapUserRehearsalHourView");
     }
 
     [Test]
@@ -33,8 +34,21 @@ public class RecapMigrationTests : TestBase
             .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_views WHERE schemaname = 'public' AND viewname LIKE 'recap_%'")
             .SingleAsync();
 
-        count.ShouldBe(15);
-        RecapViews.AllStatements.Count.ShouldBe(16);
+        count.ShouldBe(16);
+        RecapViews.AllStatements.Count.ShouldBe(17);
+    }
+
+    [Test]
+    public async Task RehearsalHourView_IsPresentAndQueryable()
+    {
+        using var scope = FunctionalTestSetup.ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var count = await db.Database
+            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM recap_user_rehearsal_hour")
+            .SingleAsync();
+
+        count.ShouldBe(0);
     }
 
     [Test]

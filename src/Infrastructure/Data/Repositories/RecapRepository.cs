@@ -265,6 +265,23 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
             row.TopSongRehearsals);
     }
 
+    public async Task<IReadOnlyList<RecapUserRehearsalHour>> GetUserRehearsalHoursAsync(Guid userId,
+        int year,
+        CancellationToken cancellationToken = default)
+    {
+        // Гистограмма «когда я репетировал»: группировка по часу уже в вьюхе, в память приходят ≤ 24 строки.
+        var rows = await dbContext.Database.SqlQuery<RehearsalHourRow>($"""
+            SELECT start_hour AS "StartHour", rehearsals AS "Rehearsals"
+            FROM recap_user_rehearsal_hour
+            WHERE user_id = {userId} AND year = {year}
+            ORDER BY start_hour
+            """).ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new RecapUserRehearsalHour(r.StartHour, r.Rehearsals))
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<RecapUserSong>> GetUserSongsAsync(Guid userId,
         CancellationToken cancellationToken = default)
     {
@@ -427,6 +444,12 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
         public string? TopSongTitle { get; set; }
         public string? TopSongArtist { get; set; }
         public int TopSongRehearsals { get; set; }
+    }
+
+    private sealed class RehearsalHourRow
+    {
+        public int StartHour { get; set; }
+        public int Rehearsals { get; set; }
     }
 
     private sealed class MonthRow

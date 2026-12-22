@@ -18,6 +18,10 @@ export type RecapMyRehearsals = {
     topSongTitle: string | null;
     topSongArtist: string | null;
     topSongRehearsals: number;
+    /** 24 числа: сколько репетиций начиналось в каждый час суток (время зала, Europe/Moscow) */
+    byHour: number[];
+    /** самый частый час начала; null — репетиций не было */
+    peakHour: number | null;
 };
 
 export type RecapDebutSong = {

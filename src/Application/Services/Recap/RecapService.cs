@@ -31,6 +31,11 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
         var songCounts = await repository.GetUserSongCountsAsync(cancellationToken);
         var debut = await repository.GetDebutSongAsync(user.Id, year, cancellationToken);
         var rehearsals = await repository.GetUserRehearsalsAsync(user.Id, year, cancellationToken);
+        // Гистограмма по часам нужна только когда репетиции вообще есть (один SQL-запрос, ≤ 24 строки).
+        var rehearsalHours = rehearsals.Rehearsals == 0
+            ? (IReadOnlyList<RecapUserRehearsalHour>)[]
+            : await repository.GetUserRehearsalHoursAsync(user.Id, year, cancellationToken);
+        var hourStats = RecapHours.Build(rehearsalHours);
 
         var songsTotal = songs
             .Select(s => s.SongId)
@@ -66,7 +71,7 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
             rehearsals.Rehearsals == 0
                 ? null
                 : new RecapMyRehearsalsDto(rehearsals.Rehearsals, rehearsals.Songs, rehearsals.TopSongTitle,
-                    rehearsals.TopSongArtist, rehearsals.TopSongRehearsals),
+                    rehearsals.TopSongArtist, rehearsals.TopSongRehearsals, hourStats.ByHour, hourStats.PeakHour),
             debut is null
                 ? null
                 : new RecapDebutSongDto(debut.Title, debut.Artist, debut.People, debut.CreatedAt),

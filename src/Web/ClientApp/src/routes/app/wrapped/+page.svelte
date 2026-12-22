@@ -5,6 +5,7 @@
     import {Avatar, AvatarFallback, AvatarImage} from "$lib/components/ui/avatar";
     import CountUp from "$lib/components/bits/count-up.svelte";
     import BlurText from "$lib/components/bits/blur-text.svelte";
+    import RehearsalHours from "$lib/components/recap/rehearsal-hours.svelte";
     import {getClubRecap, getMyRecap, type RecapClub, type RecapMe} from "$lib/api/recap";
     import {authState} from "$lib/auth/store";
     import {motionMode} from "$lib/recap/motion";
@@ -276,6 +277,9 @@
                                     <span class="text-muted-foreground">· {me.rehearsals.topSongRehearsals} раз</span>
                                 </p>
                             {/if}
+                            <RehearsalHours byHour={me.rehearsals.byHour}
+                                            peakHour={me.rehearsals.peakHour}
+                                            total={me.rehearsals.rehearsals}/>
                         </div>
                     </section>
                 {/if}

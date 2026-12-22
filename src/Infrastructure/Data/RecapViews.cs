@@ -243,6 +243,25 @@ public static class RecapViews
                                              """;
 
     /// <summary>
+    /// Участник × час начала репетиции × год: «когда я чаще всего репетировал».
+    /// Берём только репетиции, привязанные к песне (<c>song_id is not null</c>) и к составу участника;
+    /// час — локальный для зала (Europe/Moscow), в timestamptz лежит UTC.
+    /// Строки повторяют семантику <c>recap_user_rehearsal</c> (одна строка на пару «назначение × событие»),
+    /// чтобы сумма столбиков сходилась с общим числом репетиций в личном рекапе.
+    /// </summary>
+    private const string UserRehearsalHourView = """
+                                             CREATE OR REPLACE VIEW recap_user_rehearsal_hour AS
+                                             SELECT a.user_id,
+                                                    date_part('year', e.starts_at AT TIME ZONE 'Europe/Moscow')::int AS year,
+                                                    date_part('hour', (e.starts_at AT TIME ZONE 'Europe/Moscow'))::int AS start_hour,
+                                                    count(*)::int                      AS rehearsals
+                                             FROM rehearsal_event e
+                                                      JOIN song_role_assignment a ON a.song_id = e.song_id
+                                             WHERE e.song_id IS NOT NULL
+                                             GROUP BY 1, 2, 3;
+                                             """;
+
+    /// <summary>
     /// Первая волна DDL (сущности клуба и участников). Список фиксированный:
     /// его применяет уже выпущенная миграция <c>AddRecapViews</c>, поэтому новые вьюхи сюда не добавляются.
     /// </summary>
@@ -274,8 +293,19 @@ public static class RecapViews
         UserRehearsalView,
     ];
 
+    /// <summary>
+    /// Вьюха часов репетиций — отдельной миграцией <c>AddRecapUserRehearsalHourView</c>:
+    /// список <see cref="RehearsalStatements"/> уже применён выпущенной миграцией, поэтому новые
+    /// вьюхи добавляются только сюда.
+    /// </summary>
+    public static IReadOnlyList<string> HourStatements { get; } =
+    [
+        UserRehearsalHourView,
+    ];
+
     /// <summary>Полный DDL рекапа — для инициализатора и тестовых setup'ов.</summary>
-    public static IReadOnlyList<string> AllStatements { get; } = [.. Statements, .. RehearsalStatements];
+    public static IReadOnlyList<string> AllStatements { get; } =
+        [.. Statements, .. RehearsalStatements, .. HourStatements];
 
     /// <summary>
     /// Создаёт (или пересоздаёт) функцию и вьюхи рекапа. Идемпотентно: можно звать на каждом старте.

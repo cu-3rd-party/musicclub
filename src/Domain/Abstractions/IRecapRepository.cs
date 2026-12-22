@@ -36,6 +36,9 @@ public sealed record RecapUserRehearsal(
     string? TopSongArtist,
     int TopSongRehearsals);
 
+/// <summary>Час начала репетиции (локальный для зала) и сколько раз в него начинали.</summary>
+public sealed record RecapUserRehearsalHour(int StartHour, int Rehearsals);
+
 /// <summary>Артист и число песен.</summary>
 public sealed record RecapArtist(string Artist, int Songs);
 
@@ -146,6 +149,11 @@ public interface IRecapRepository
 
     /// <summary>Сколько репетиций было у песен состава участника за год и самая репетируемая из них.</summary>
     Task<RecapUserRehearsal> GetUserRehearsalsAsync(Guid userId,
+        int year,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Репетиции песен состава участника по часам начала (0–23, Europe/Moscow) за год.</summary>
+    Task<IReadOnlyList<RecapUserRehearsalHour>> GetUserRehearsalHoursAsync(Guid userId,
         int year,
         CancellationToken cancellationToken = default);
 }

@@ -27,13 +27,20 @@ public sealed record RecapRoleSongsDto(string Role, int Songs);
 /// <summary>Соигрок: имя, аватар и число общих песен.</summary>
 public sealed record RecapCopilotDto(Guid UserId, string DisplayName, string? AvatarUrl, int SharedSongs);
 
-/// <summary>Репетиции песен состава участника за год.</summary>
+/// <summary>
+/// Репетиции песен состава участника за год.
+/// <c>byHour</c> — 24 числа: сколько репетиций начиналось в каждый час суток по времени зала (Europe/Moscow),
+/// <c>peakHour</c> — самый частый час (<c>null</c>, если репетиций нет). Общее число — <c>rehearsals</c>,
+/// отдельного счётчика не заводим.
+/// </summary>
 public sealed record RecapMyRehearsalsDto(
     int Rehearsals,
     int Songs,
     string? TopSongTitle,
     string? TopSongArtist,
-    int TopSongRehearsals);
+    int TopSongRehearsals,
+    IReadOnlyList<int> ByHour,
+    int? PeakHour);
 
 /// <summary>Песня-премьера года с самым большим составом, где участник в составе.</summary>
 public sealed record RecapDebutSongDto(string Title, string Artist, int People, DateTimeOffset CreatedAt);

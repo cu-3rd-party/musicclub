@@ -170,6 +170,69 @@ public class RecapServiceTests : TestBase
     }
 
     [Test]
+    public async Task Me_ReportsRehearsalsByHourInVenueTime()
+    {
+        var (user, _) = await SeedAsync();
+
+        // Ещё две репетиции «Гимна»: 16:00 и 15:00 UTC — это 19:00 и 18:00 по Москве
+        using (var scope = FunctionalTestSetup.ScopeFactory.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var song = await db.Songs.SingleAsync(s => s.Id == SongCrowded);
+            db.RehearsalEvents.AddRange(
+                Rehearsal(song,
+                    "Репетиция Гимн — Нервы",
+                    new DateTimeOffset(2026, 5, 14, 16, 0, 0, TimeSpan.Zero),
+                    TimeSpan.FromHours(2),
+                    "Гимн",
+                    "Нервы"),
+                Rehearsal(song,
+                    "Репетиция Гимн — Нервы",
+                    new DateTimeOffset(2026, 5, 21, 15, 0, 0, TimeSpan.Zero),
+                    TimeSpan.FromHours(2),
+                    "Гимн",
+                    "Нервы"));
+            await db.SaveChangesAsync();
+        }
+
+        var me = await Recap().GetMeAsync(user, 2026);
+
+        me.Rehearsals.ShouldNotBeNull();
+        var rehearsals = me.Rehearsals!;
+        rehearsals.ByHour.Count.ShouldBe(RecapHours.HoursInDay);
+        // час — локальный для зала: 19:00 и 18:00 по Москве, а не 16:00 и 15:00 UTC
+        rehearsals.ByHour[19].ShouldBe(2);
+        rehearsals.ByHour[18].ShouldBe(1);
+        rehearsals.ByHour[16].ShouldBe(0);
+        rehearsals.ByHour[15].ShouldBe(0);
+        // сумма столбиков сходится с общим числом репетиций в блоке
+        rehearsals.ByHour.Sum().ShouldBe(rehearsals.Rehearsals);
+        rehearsals.PeakHour.ShouldBe(19);
+    }
+
+    [Test]
+    public async Task Me_ForUserWithoutAssignments_HasNoRehearsalHours()
+    {
+        await SeedAsync();
+
+        ApplicationUser outsider;
+        using (var scope = FunctionalTestSetup.ScopeFactory.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            outsider = User("Безролевой", new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero));
+            db.Users.Add(outsider);
+            await db.SaveChangesAsync();
+        }
+
+        var me = await Recap().GetMeAsync(outsider, 2026);
+
+        // Песен нет → ролей нет → и репетиции чужих песен ему не принадлежат.
+        // Блок репетиций не приходит вовсе, поэтому «нулевой» оси на 24 столбика фронт не нарисует.
+        me.SongsTotal.ShouldBe(0);
+        me.Rehearsals.ShouldBeNull();
+    }
+
+    [Test]
     public async Task Club_CachesResultWithinFiveMinutes()
     {
         await SeedAsync();
