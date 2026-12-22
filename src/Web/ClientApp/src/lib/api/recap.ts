@@ -12,11 +12,12 @@ export type RecapCopilot = {
     sharedSongs: number;
 };
 
-export type RecapLongestSong = {
-    title: string;
-    artist: string;
-    joinedAt: string;
-    days: number;
+export type RecapMyRehearsals = {
+    rehearsals: number;
+    songs: number;
+    topSongTitle: string | null;
+    topSongArtist: string | null;
+    topSongRehearsals: number;
 };
 
 export type RecapDebutSong = {
@@ -38,7 +39,7 @@ export type RecapMe = {
     copilotsTotal: number;
     roadieAccepted: number;
     roadieCreated: number;
-    longestSong: RecapLongestSong | null;
+    rehearsals: RecapMyRehearsals | null;
     debutSong: RecapDebutSong | null;
     rankTopPercent: number | null;
     firstYear: number | null;
@@ -52,6 +53,7 @@ export type RecapClubTotals = {
     roadieAccepted: number;
     roadieCreated: number;
     rehearsals: number;
+    bookings: number;
 };
 
 export type RecapArtist = {
@@ -75,12 +77,33 @@ export type RecapClubRole = {
 
 export type RecapMonth = {
     month: number;
-    songs: number;
+    count: number;
 };
 
 export type RecapWeekday = {
     weekday: number;
-    bookings: number;
+    count: number;
+};
+
+export type RecapRehearsalSong = {
+    songId: string;
+    title: string;
+    artist: string;
+    rehearsals: number;
+    lastAt: string;
+};
+
+export type RecapRehearsals = {
+    total: number;
+    hours: number;
+    songs: number;
+    matched: number;
+    clubEvents: number;
+    months: RecapMonth[];
+    topSongs: RecapRehearsalSong[];
+    weekdays: RecapWeekday[];
+    typicalStartHour: number | null;
+    typicalStartRehearsals: number;
 };
 
 export type RecapOrchestra = {
@@ -99,12 +122,6 @@ export type RecapRoadieOfYear = {
     created: number;
 };
 
-export type RecapOldestSong = {
-    title: string;
-    artist: string;
-    createdAt: string;
-};
-
 export type RecapClub = {
     year: number;
     totals: RecapClubTotals;
@@ -112,10 +129,10 @@ export type RecapClub = {
     biggestLineups: RecapLineup[];
     rolesYear: RecapClubRole[];
     months: RecapMonth[];
-    rehearsalWeekdays: RecapWeekday[];
+    bookingsByWeekday: RecapWeekday[];
+    rehearsals: RecapRehearsals | null;
     orchestraPerson: RecapOrchestra | null;
     roadieOfYear: RecapRoadieOfYear | null;
-    oldestSong: RecapOldestSong | null;
 };
 
 export async function getMyRecap(year: number): Promise<RecapMe> {

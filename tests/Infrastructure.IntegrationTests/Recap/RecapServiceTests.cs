@@ -33,7 +33,9 @@ public class RecapServiceTests : TestBase
         club.Totals.Assignments.ShouldBe(6);
         club.Totals.RoadieCreated.ShouldBe(2);
         club.Totals.RoadieAccepted.ShouldBe(1);
-        club.Totals.Rehearsals.ShouldBe(2);
+        // репетиции — из календаря зала, брони бота — отдельным счётчиком
+        club.Totals.Rehearsals.ShouldBe(3);
+        club.Totals.Bookings.ShouldBe(2);
 
         club.TopArtists.Select(a => a.Artist).ShouldBe(["Нервы", "Muse"]);
 
@@ -55,19 +57,46 @@ public class RecapServiceTests : TestBase
         var club = await Recap().GetClubAsync(2026);
 
         club.Months.Count.ShouldBe(12);
-        club.Months.First(m => m.Month == 3).Songs.ShouldBe(2);
-        club.Months.First(m => m.Month == 9).Songs.ShouldBe(1);
-        club.Months.First(m => m.Month == 1).Songs.ShouldBe(0);
+        club.Months.First(m => m.Month == 3).Count.ShouldBe(2);
+        club.Months.First(m => m.Month == 9).Count.ShouldBe(1);
+        club.Months.First(m => m.Month == 1).Count.ShouldBe(0);
 
         var biggest = club.BiggestLineups.First();
         biggest.People.ShouldBe(2);
         biggest.Members.Count.ShouldBeLessThanOrEqualTo(5);
         biggest.Members.ShouldContain("Боря");
 
-        club.OldestSong!.Title.ShouldBe("Старое");
         club.OrchestraPerson!.DisplayName.ShouldBe("Аня");
         club.RoadieOfYear!.DisplayName.ShouldBe("Боря");
-        club.RehearsalWeekdays.Select(d => d.Weekday).ShouldBe([3, 6], ignoreOrder: false);
+        club.BookingsByWeekday.Select(d => d.Weekday).ShouldBe([3, 6], ignoreOrder: false);
+    }
+
+    [Test]
+    public async Task Club_ReportsRehearsalsFromCalendar()
+    {
+        await SeedAsync();
+        ResetCache();
+
+        var rehearsals = (await Recap().GetClubAsync(2026)).Rehearsals;
+
+        rehearsals.ShouldNotBeNull();
+        rehearsals!.Total.ShouldBe(3);
+        rehearsals.Hours.ShouldBe(6);
+        rehearsals.Songs.ShouldBe(2);
+        rehearsals.Matched.ShouldBe(2);
+        // «Репетиции Мероприятий МузКлуба» — сборная репетиция, песне не приписывается
+        rehearsals.ClubEvents.ShouldBe(1);
+        rehearsals.Months.First(m => m.Month == 3).Count.ShouldBe(3);
+        rehearsals.Months.First(m => m.Month == 4).Count.ShouldBe(0);
+
+        rehearsals.TopSongs.Select(s => s.Title).ShouldBe(["Гимн", "Тишина"], ignoreOrder: true);
+        rehearsals.TopSongs.ShouldAllBe(s => s.Rehearsals == 1);
+
+        // все три репетиции — четверг (dow = 4), обычное время 19:00
+        rehearsals.Weekdays.Single().Weekday.ShouldBe(4);
+        rehearsals.Weekdays.Single().Count.ShouldBe(3);
+        rehearsals.TypicalStartHour.ShouldBe(19);
+        rehearsals.TypicalStartRehearsals.ShouldBe(2);
     }
 
     [Test]
@@ -86,8 +115,9 @@ public class RecapServiceTests : TestBase
         me.CopilotsTop.Single().DisplayName.ShouldBe("Боря");
         me.CopilotsTop.Single().SharedSongs.ShouldBe(1);
         me.CopilotsTotal.ShouldBe(1);
-        me.LongestSong!.Title.ShouldBe("Старое");
-        me.LongestSong.Days.ShouldBeGreaterThan(0);
+        me.Rehearsals!.Rehearsals.ShouldBe(1);
+        me.Rehearsals.Songs.ShouldBe(1);
+        me.Rehearsals.TopSongTitle.ShouldBe("Гимн");
         me.DebutSong!.Title.ShouldBe("Гимн");
         me.RoadieCreated.ShouldBe(1);
         me.RoadieAccepted.ShouldBe(0);
@@ -131,7 +161,7 @@ public class RecapServiceTests : TestBase
         me.RolesDistinct.ShouldBe(0);
         me.CopilotsTop.ShouldBeEmpty();
         me.CopilotsTotal.ShouldBe(0);
-        me.LongestSong.ShouldBeNull();
+        me.Rehearsals.ShouldBeNull();
         me.DebutSong.ShouldBeNull();
         me.RankTopPercent.ShouldBeNull();
         me.FirstYear.ShouldBeNull();
@@ -204,6 +234,27 @@ public class RecapServiceTests : TestBase
             Booking(new DateTimeOffset(2026, 10, 14, 18, 0, 0, TimeSpan.Zero), anya.TgUserId ?? 1),
             Booking(new DateTimeOffset(2026, 10, 17, 12, 0, 0, TimeSpan.Zero), boris.TgUserId ?? 2));
 
+        db.RehearsalEvents.AddRange(
+            Rehearsal(crowded,
+                "Репетиция Гимн — Нервы",
+                new DateTimeOffset(2026, 3, 12, 19, 0, 0, TimeSpan.Zero),
+                TimeSpan.FromHours(2),
+                "Гимн",
+                "Нервы"),
+            Rehearsal(second,
+                "🎸 Репетиция: Тишина — Нервы",
+                new DateTimeOffset(2026, 3, 19, 19, 0, 0, TimeSpan.Zero),
+                TimeSpan.FromHours(1),
+                "Тишина",
+                "Нервы"),
+            Rehearsal(null,
+                "Репетиции Мероприятий МузКлуба",
+                new DateTimeOffset(2026, 3, 26, 18, 0, 0, TimeSpan.Zero),
+                TimeSpan.FromHours(3),
+                null,
+                null,
+                isClubEvent: true));
+
         await db.SaveChangesAsync();
         return (anya, anya.Id);
     }
@@ -274,6 +325,30 @@ public class RecapServiceTests : TestBase
             AcceptedAt = acceptedBy is null ? null : createdAt.AddHours(1),
             RoadieTicketType = RoadieTicketType.Help,
             CreatedAt = createdAt,
+        };
+    }
+
+    private static RehearsalEvent Rehearsal(
+        CuMusicClub.Domain.Entities.Song? song,
+        string summary,
+        DateTimeOffset startsAt,
+        TimeSpan duration,
+        string? title,
+        string? artist,
+        bool isClubEvent = false)
+    {
+        return new RehearsalEvent
+        {
+            Id = Guid.NewGuid(),
+            Uid = Guid.NewGuid().ToString("N"),
+            Summary = summary,
+            StartsAt = startsAt,
+            EndsAt = startsAt + duration,
+            Title = title,
+            Artist = artist,
+            SongId = song?.Id,
+            IsClubEvent = isClubEvent,
+            CreatedAt = startsAt.AddDays(-30),
         };
     }
 

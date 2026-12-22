@@ -17,6 +17,7 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
     private const int TopClubRoles = 6;
     private const int MembersPerLineup = 5;
     private const int AllUserRoles = 100;
+    private const int TopRehearsedSongs = 5;
 
     private static readonly TimeSpan ClubCacheDuration = TimeSpan.FromMinutes(5);
 
@@ -29,6 +30,7 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
         var roadie = await repository.GetUserRoadieAsync(user.Id, year, cancellationToken);
         var songCounts = await repository.GetUserSongCountsAsync(cancellationToken);
         var debut = await repository.GetDebutSongAsync(user.Id, year, cancellationToken);
+        var rehearsals = await repository.GetUserRehearsalsAsync(user.Id, year, cancellationToken);
 
         var songsTotal = songs
             .Select(s => s.SongId)
@@ -43,11 +45,6 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
         var firstYear = songs.Count == 0
             ? (int?)null
             : songs.Min(s => s.JoinedAt).Year;
-
-        var longest = songs
-            .OrderBy(s => s.JoinedAt)
-            .ThenBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
 
         return new RecapMeDto(
             year,
@@ -66,9 +63,10 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
             copilots.Total,
             roadie.Accepted,
             roadie.Created,
-            longest is null
+            rehearsals.Rehearsals == 0
                 ? null
-                : new RecapLongestSongDto(longest.Title, longest.Artist, longest.JoinedAt, DaysSince(longest.JoinedAt)),
+                : new RecapMyRehearsalsDto(rehearsals.Rehearsals, rehearsals.Songs, rehearsals.TopSongTitle,
+                    rehearsals.TopSongArtist, rehearsals.TopSongRehearsals),
             debut is null
                 ? null
                 : new RecapDebutSongDto(debut.Title, debut.Artist, debut.People, debut.CreatedAt),
@@ -91,7 +89,11 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
         var weekdays = await repository.GetBookingDaysAsync(year, cancellationToken);
         var orchestra = await repository.GetOrchestraPersonAsync(year, cancellationToken);
         var roadieOfYear = await repository.GetRoadieOfYearAsync(year, cancellationToken);
-        var oldest = await repository.GetOldestSongAsync(cancellationToken);
+
+        var rehearsalYear = await repository.GetRehearsalYearAsync(year, cancellationToken);
+        var rehearsalMonths = await repository.GetRehearsalMonthsAsync(year, cancellationToken);
+        var rehearsalSongs = await repository.GetTopRehearsalSongsAsync(year, TopRehearsedSongs, cancellationToken);
+        var rehearsalTimes = await repository.GetRehearsalTimesAsync(year, cancellationToken);
 
         var membersBySong = members
             .GroupBy(m => m.SongId)
@@ -100,7 +102,7 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
         var result = new RecapClubDto(
             year,
             new RecapClubTotalsDto(totals.SongsInYear, totals.SongsTotal, totals.NewMembers, totals.Assignments,
-                totals.RoadieAccepted, totals.RoadieCreated, totals.Rehearsals),
+                totals.RoadieAccepted, totals.RoadieCreated, totals.Rehearsals, totals.Bookings),
             artists
                 .Select(a => new RecapArtistDto(a.Artist, a.Songs))
                 .ToList(),
@@ -119,6 +121,7 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
                 .Where(d => d.Bookings > 0)
                 .Select(d => new RecapWeekdayDto(d.Weekday, d.Bookings))
                 .ToList(),
+            BuildRehearsals(rehearsalYear, rehearsalMonths, rehearsalSongs, rehearsalTimes),
             orchestra is null
                 ? null
                 : new RecapOrchestraDto(orchestra.UserId, orchestra.DisplayName, orchestra.AvatarUrl, orchestra.Roles,
@@ -126,19 +129,50 @@ public class RecapService(IRecapRepository repository, IMemoryCache cache) : IRe
             roadieOfYear is null
                 ? null
                 : new RecapRoadieOfYearDto(roadieOfYear.UserId, roadieOfYear.DisplayName, roadieOfYear.AvatarUrl,
-                    roadieOfYear.Accepted, roadieOfYear.Created),
-            oldest is null
-                ? null
-                : new RecapOldestSongDto(oldest.Title, oldest.Artist, oldest.CreatedAt));
+                    roadieOfYear.Accepted, roadieOfYear.Created));
 
         cache.Set(cacheKey, result, ClubCacheDuration);
 
         return result;
     }
 
-    private static int DaysSince(DateTimeOffset moment)
+    private static RecapRehearsalsDto? BuildRehearsals(
+        RecapRehearsalYear year,
+        IReadOnlyList<RecapRehearsalMonth> months,
+        IReadOnlyList<RecapRehearsalSong> songs,
+        IReadOnlyList<RecapRehearsalTime> times)
     {
-        var days = (DateTimeOffset.UtcNow - moment).Days;
-        return days < 0 ? 0 : days;
+        if (year.Rehearsals == 0)
+            return null;
+
+        var weekdays = Enumerable.Range(0, 7)
+            .Select(day => new RecapWeekdayDto(day, times.Where(t => t.Weekday == day).Sum(t => t.Rehearsals)))
+            .Where(d => d.Count > 0)
+            .ToList();
+
+        // «обычное время» — час, в который начиналось больше всего репетиций (при равенстве — ранний)
+        var typical = times
+            .GroupBy(t => t.StartHour)
+            .Select(g => new { Hour = g.Key, Count = g.Sum(t => t.Rehearsals) })
+            .OrderByDescending(h => h.Count)
+            .ThenBy(h => h.Hour)
+            .FirstOrDefault();
+
+        return new RecapRehearsalsDto(
+            year.Rehearsals,
+            year.Hours,
+            year.Songs,
+            year.Matched,
+            year.ClubEvents,
+            Enumerable.Range(1, 12)
+                .Select(month => new RecapMonthDto(month,
+                    months.FirstOrDefault(m => m.Month == month)?.Rehearsals ?? 0))
+                .ToList(),
+            songs
+                .Select(s => new RecapRehearsalSongDto(s.SongId, s.Title, s.Artist, s.Rehearsals, s.LastAt))
+                .ToList(),
+            weekdays,
+            typical?.Hour,
+            typical?.Count ?? 0);
     }
 }

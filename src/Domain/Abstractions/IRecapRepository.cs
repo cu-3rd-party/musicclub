@@ -8,7 +8,33 @@ public sealed record RecapTotals(
     int Assignments,
     int RoadieCreated,
     int RoadieAccepted,
-    int Rehearsals);
+    int Rehearsals,
+    int Bookings);
+
+/// <summary>Итоги репетиций года из календаря зала.</summary>
+public sealed record RecapRehearsalYear(int Rehearsals, double Hours, int Songs, int Matched, int ClubEvents);
+
+/// <summary>Репетиции месяца: сколько раз и сколько часов.</summary>
+public sealed record RecapRehearsalMonth(int Month, int Rehearsals, double Hours);
+
+/// <summary>Песня и число её репетиций за год.</summary>
+public sealed record RecapRehearsalSong(
+    Guid SongId,
+    string Title,
+    string Artist,
+    int Rehearsals,
+    DateTimeOffset LastAt);
+
+/// <summary>Репетиции в этот день недели и час начала (0 — воскресенье).</summary>
+public sealed record RecapRehearsalTime(int Weekday, int StartHour, int Rehearsals);
+
+/// <summary>Репетиции песен состава участника за год.</summary>
+public sealed record RecapUserRehearsal(
+    int Rehearsals,
+    int Songs,
+    string? TopSongTitle,
+    string? TopSongArtist,
+    int TopSongRehearsals);
 
 /// <summary>Артист и число песен.</summary>
 public sealed record RecapArtist(string Artist, int Songs);
@@ -33,9 +59,6 @@ public sealed record RecapPerson(Guid UserId, string DisplayName, string? Avatar
 
 /// <summary>Роуди с числом созданных и принятых заявок.</summary>
 public sealed record RecapRoadiePerson(Guid UserId, string DisplayName, string? AvatarUrl, int Created, int Accepted);
-
-/// <summary>Песня (минимальные поля для рекапа).</summary>
-public sealed record RecapSong(Guid Id, string Title, string Artist, DateTimeOffset CreatedAt);
 
 /// <summary>Песня участника с датой вступления.</summary>
 public sealed record RecapUserSong(
@@ -91,7 +114,18 @@ public interface IRecapRepository
 
     Task<RecapRoadiePerson?> GetRoadieOfYearAsync(int year, CancellationToken cancellationToken = default);
 
-    Task<RecapSong?> GetOldestSongAsync(CancellationToken cancellationToken = default);
+    // --- репетиции из календаря зала ---
+    Task<RecapRehearsalYear> GetRehearsalYearAsync(int year, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RecapRehearsalMonth>> GetRehearsalMonthsAsync(int year,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RecapRehearsalSong>> GetTopRehearsalSongsAsync(int year,
+        int take,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RecapRehearsalTime>> GetRehearsalTimesAsync(int year,
+        CancellationToken cancellationToken = default);
 
     // --- личная часть ---
     Task<IReadOnlyList<RecapUserSong>> GetUserSongsAsync(Guid userId, CancellationToken cancellationToken = default);
@@ -109,4 +143,9 @@ public interface IRecapRepository
     Task<IReadOnlyList<RecapUserSongsCount>> GetUserSongCountsAsync(CancellationToken cancellationToken = default);
 
     Task<RecapDebutSong?> GetDebutSongAsync(Guid userId, int year, CancellationToken cancellationToken = default);
+
+    /// <summary>Сколько репетиций было у песен состава участника за год и самая репетируемая из них.</summary>
+    Task<RecapUserRehearsal> GetUserRehearsalsAsync(Guid userId,
+        int year,
+        CancellationToken cancellationToken = default);
 }

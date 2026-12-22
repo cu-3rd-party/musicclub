@@ -19,14 +19,15 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
                    COALESCE((SELECT SUM(assignments) FROM recap_song_year WHERE year = {year}), 0)::int  AS "Assignments",
                    COALESCE((SELECT SUM(created) FROM recap_roadie WHERE year = {year}), 0)::int         AS "RoadieCreated",
                    COALESCE((SELECT SUM(accepted) FROM recap_roadie WHERE year = {year}), 0)::int        AS "RoadieAccepted",
-                   COALESCE((SELECT SUM(bookings) FROM recap_booking WHERE year = {year}), 0)::int       AS "Rehearsals"
+                   COALESCE((SELECT SUM(rehearsals) FROM recap_rehearsal_year WHERE year = {year}), 0)::int AS "Rehearsals",
+                   COALESCE((SELECT SUM(bookings) FROM recap_booking WHERE year = {year}), 0)::int       AS "Bookings"
             """).ToListAsync(cancellationToken);
 
-        if (rows.Count == 0) return new RecapTotals(0, 0, 0, 0, 0, 0, 0);
+        if (rows.Count == 0) return new RecapTotals(0, 0, 0, 0, 0, 0, 0, 0);
 
         var row = rows[0];
         return new RecapTotals(row.SongsInYear, row.SongsTotal, row.NewMembers, row.Assignments,
-            row.RoadieCreated, row.RoadieAccepted, row.Rehearsals);
+            row.RoadieCreated, row.RoadieAccepted, row.Rehearsals, row.Bookings);
     }
 
     public async Task<IReadOnlyList<RecapMonth>> GetMonthsAsync(int year,
@@ -168,16 +169,100 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
         return new RecapRoadiePerson(row.UserId, row.DisplayName, row.AvatarUrl, row.Created, row.Accepted);
     }
 
-    public async Task<RecapSong?> GetOldestSongAsync(CancellationToken cancellationToken = default)
+    public async Task<RecapRehearsalYear> GetRehearsalYearAsync(int year,
+        CancellationToken cancellationToken = default)
     {
-        var rows = await dbContext.Database.SqlQuery<SongRow>($"""
-            SELECT id AS "Id", title AS "Title", artist AS "Artist", created_at AS "CreatedAt"
-            FROM song
-            ORDER BY created_at
-            LIMIT 1
+        var rows = await dbContext.Database.SqlQuery<RehearsalYearRow>($"""
+            SELECT rehearsals AS "Rehearsals", hours::float8 AS "Hours", songs AS "Songs",
+                   matched AS "Matched", club_events AS "ClubEvents"
+            FROM recap_rehearsal_year
+            WHERE year = {year}
             """).ToListAsync(cancellationToken);
 
-        return rows.Count == 0 ? null : new RecapSong(rows[0].Id, rows[0].Title, rows[0].Artist, rows[0].CreatedAt);
+        if (rows.Count == 0) return new RecapRehearsalYear(0, 0, 0, 0, 0);
+
+        var row = rows[0];
+        return new RecapRehearsalYear(row.Rehearsals, row.Hours, row.Songs, row.Matched, row.ClubEvents);
+    }
+
+    public async Task<IReadOnlyList<RecapRehearsalMonth>> GetRehearsalMonthsAsync(int year,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.Database.SqlQuery<RehearsalMonthRow>($"""
+            SELECT month AS "Month", rehearsals AS "Rehearsals", hours::float8 AS "Hours"
+            FROM recap_rehearsal_month
+            WHERE year = {year}
+            ORDER BY month
+            """).ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new RecapRehearsalMonth(r.Month, r.Rehearsals, r.Hours))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<RecapRehearsalSong>> GetTopRehearsalSongsAsync(int year,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.Database.SqlQuery<RehearsalSongRow>($"""
+            SELECT r.song_id AS "SongId", s.title AS "Title", s.artist AS "Artist",
+                   r.rehearsals AS "Rehearsals", r.last_at AS "LastAt"
+            FROM recap_rehearsal_song r
+                     JOIN song s ON s.id = r.song_id
+            WHERE r.year = {year}
+            ORDER BY r.rehearsals DESC, s.title
+            LIMIT {take}
+            """).ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new RecapRehearsalSong(r.SongId, r.Title, r.Artist, r.Rehearsals, r.LastAt))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<RecapRehearsalTime>> GetRehearsalTimesAsync(int year,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.Database.SqlQuery<RehearsalTimeRow>($"""
+            SELECT weekday AS "Weekday", start_hour AS "StartHour", rehearsals AS "Rehearsals"
+            FROM recap_rehearsal_time
+            WHERE year = {year}
+            ORDER BY weekday, start_hour
+            """).ToListAsync(cancellationToken);
+
+        return rows
+            .Select(r => new RecapRehearsalTime(r.Weekday, r.StartHour, r.Rehearsals))
+            .ToList();
+    }
+
+    public async Task<RecapUserRehearsal> GetUserRehearsalsAsync(Guid userId,
+        int year,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await dbContext.Database.SqlQuery<UserRehearsalRow>($"""
+            SELECT COALESCE(SUM(r.rehearsals), 0)::int AS "Rehearsals",
+                   COUNT(DISTINCT r.song_id)::int      AS "Songs",
+                   (SELECT s.title
+                    FROM recap_user_rehearsal r2
+                             JOIN song s ON s.id = r2.song_id
+                    WHERE r2.user_id = {userId} AND r2.year = {year}
+                    ORDER BY r2.rehearsals DESC, s.title
+                    LIMIT 1)                           AS "TopSongTitle",
+                   (SELECT s.artist
+                    FROM recap_user_rehearsal r2
+                             JOIN song s ON s.id = r2.song_id
+                    WHERE r2.user_id = {userId} AND r2.year = {year}
+                    ORDER BY r2.rehearsals DESC, s.title
+                    LIMIT 1)                           AS "TopSongArtist",
+                   COALESCE(MAX(r.rehearsals), 0)::int AS "TopSongRehearsals"
+            FROM recap_user_rehearsal r
+            WHERE r.user_id = {userId} AND r.year = {year}
+            """).ToListAsync(cancellationToken);
+
+        if (rows.Count == 0) return new RecapUserRehearsal(0, 0, null, null, 0);
+
+        var row = rows[0];
+        return new RecapUserRehearsal(row.Rehearsals, row.Songs, row.TopSongTitle, row.TopSongArtist,
+            row.TopSongRehearsals);
     }
 
     public async Task<IReadOnlyList<RecapUserSong>> GetUserSongsAsync(Guid userId,
@@ -300,6 +385,48 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
         public int RoadieCreated { get; set; }
         public int RoadieAccepted { get; set; }
         public int Rehearsals { get; set; }
+        public int Bookings { get; set; }
+    }
+
+    private sealed class RehearsalYearRow
+    {
+        public int Rehearsals { get; set; }
+        public double Hours { get; set; }
+        public int Songs { get; set; }
+        public int Matched { get; set; }
+        public int ClubEvents { get; set; }
+    }
+
+    private sealed class RehearsalMonthRow
+    {
+        public int Month { get; set; }
+        public int Rehearsals { get; set; }
+        public double Hours { get; set; }
+    }
+
+    private sealed class RehearsalSongRow
+    {
+        public Guid SongId { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Artist { get; set; } = string.Empty;
+        public int Rehearsals { get; set; }
+        public DateTimeOffset LastAt { get; set; }
+    }
+
+    private sealed class RehearsalTimeRow
+    {
+        public int Weekday { get; set; }
+        public int StartHour { get; set; }
+        public int Rehearsals { get; set; }
+    }
+
+    private sealed class UserRehearsalRow
+    {
+        public int Rehearsals { get; set; }
+        public int Songs { get; set; }
+        public string? TopSongTitle { get; set; }
+        public string? TopSongArtist { get; set; }
+        public int TopSongRehearsals { get; set; }
     }
 
     private sealed class MonthRow
@@ -358,14 +485,6 @@ public sealed class RecapRepository(DbContext dbContext) : IRecapRepository
         public string? AvatarUrl { get; set; }
         public int Created { get; set; }
         public int Accepted { get; set; }
-    }
-
-    private sealed class SongRow
-    {
-        public Guid Id { get; set; }
-        public string Title { get; set; } = string.Empty;
-        public string Artist { get; set; } = string.Empty;
-        public DateTimeOffset CreatedAt { get; set; }
     }
 
     private sealed class UserSongRow

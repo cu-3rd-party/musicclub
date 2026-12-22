@@ -6,7 +6,7 @@ namespace CuMusicClub.Infrastructure.IntegrationTests.Recap;
 
 /// <summary>
 /// Страховка от ловушки репозитория: миграция без правильного Designer-файла молча не применяется.
-/// Проверяем, что EF видит миграцию вьюх и что DDL рекапа не пустой.
+/// Проверяем, что EF видит миграции вьюх и что DDL рекапа не пустой.
 /// </summary>
 public class RecapMigrationTests : TestBase
 {
@@ -16,7 +16,11 @@ public class RecapMigrationTests : TestBase
         using var scope = FunctionalTestSetup.ScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-        db.Database.GetMigrations().ShouldContain("20261222120000_AddRecapViews");
+        var migrations = db.Database.GetMigrations().ToList();
+
+        migrations.ShouldContain("20261222120000_AddRecapViews");
+        migrations.ShouldContain("20261222180000_AddRehearsalEvent");
+        migrations.ShouldContain("20261222181000_AddRecapRehearsalViews");
     }
 
     [Test]
@@ -26,10 +30,23 @@ public class RecapMigrationTests : TestBase
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
         var count = await db.Database
-            .SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_views WHERE schemaname = 'public' AND viewname LIKE 'recap_%'""")
+            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_views WHERE schemaname = 'public' AND viewname LIKE 'recap_%'")
             .SingleAsync();
 
-        count.ShouldBe(10);
-        RecapViews.Statements.Count.ShouldBe(11);
+        count.ShouldBe(15);
+        RecapViews.AllStatements.Count.ShouldBe(16);
+    }
+
+    [Test]
+    public async Task RehearsalTable_ExistsAfterInitialisation()
+    {
+        using var scope = FunctionalTestSetup.ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var count = await db.Database
+            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.tables WHERE table_name = 'rehearsal_event'")
+            .SingleAsync();
+
+        count.ShouldBe(1);
     }
 }
