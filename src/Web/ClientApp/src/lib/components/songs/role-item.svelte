@@ -9,6 +9,7 @@
     import {getRoleCandidates, joinSongRole, leaveSongRole} from "$lib/api/songs";
     import type {Song, SongRole, SongUser} from "$lib/songs/types";
     import {Permission} from "$lib/permissions/resolve";
+    import {tick} from "svelte";
     import type {UUID} from "node:crypto";
 
     let {
@@ -27,18 +28,29 @@
 
     // Размер страницы кандидатов (на сервере ограничен сверху)
     const PAGE_SIZE = 20;
+    // Дебаунс поиска и запас автоподгрузки: хвост списка срабатывает чуть раньше его конца
+    const SEARCH_DEBOUNCE_MS = 200;
+    const PREFETCH_MARGIN = "120px 0px";
 
     let assignOpen = $state(false);
     let query = $state("");
     let candidates = $state<SongUser[]>([]);
     let loadedPage = $state(0);
-    let totalCount = $state(0);
     let hasMore = $state(false);
     let loadingCandidates = $state(false);
     let loadingMore = $state(false);
+    // Выборка упала и показать нечего — говорим об этом, а не изображаем пустой список
+    let loadError = $state(false);
     let acting = $state(false);
+    // Скролл-контейнер списка и его хвост — по ним работает автоподгрузка
+    let listEl = $state<HTMLElement | null>(null);
+    let sentinelEl = $state<HTMLElement | null>(null);
+    // Какому поисковому запросу соответствуют показанные кандидаты
+    let activeQuery = $state("");
     // Номер последнего запроса: ответы на устаревшие запросы (старый поиск) игнорируем
     let requestId = 0;
+    // Запрос уже в пути: скролл-события приходят пачками, дублировать запрос не нужно
+    let inFlight = false;
 
     const isVacant = $derived(role.assignment === null);
     const member = $derived(role.assignment?.user ?? null);
@@ -51,7 +63,6 @@
     const canRemoveMember = $derived(
         member !== null && currentUser !== null && removableUserIds.has(member.id)
     );
-    const remaining = $derived(Math.max(totalCount - candidates.length, 0));
 
     // При открытии поповера и при изменении поиска (с дебаунсом) грузим первую страницу.
     $effect(() => {
@@ -60,18 +71,23 @@
         const search = query;
         const handle = setTimeout(() => {
             loadPage(search, true);
-        }, 200);
+        }, SEARCH_DEBOUNCE_MS);
 
         return () => clearTimeout(handle);
     });
 
     // reset = true — новая выборка с первой страницы, иначе догружаем следующую
     async function loadPage(search: string, reset: boolean) {
-        const nextPage = reset ? 1 : loadedPage + 1;
+        // Догрузка идёт только вперёд и только когда есть что грузить
+        if (!reset && (inFlight || !hasMore)) return;
+
         const token = ++requestId;
+        const nextPage = reset ? 1 : loadedPage + 1;
+        inFlight = true;
 
         if (reset) {
             loadingCandidates = true;
+            loadingMore = false;
         } else {
             loadingMore = true;
         }
@@ -87,42 +103,100 @@
             // Пока грузили, поиск успел измениться — этот ответ уже не нужен
             if (token !== requestId) return;
 
-            const known = new Set(candidates.map((u) => u.id));
-            candidates = reset
-                ? result.users
-                : [...candidates, ...result.users.filter((u) => !known.has(u.id))];
-            loadedPage = result.page;
-            totalCount = result.totalCount;
-            hasMore = result.hasMore;
+            if (reset) {
+                candidates = result.users;
+                activeQuery = search.trim();
+                loadedPage = result.page;
+                hasMore = result.hasMore;
+                loadError = false;
+                // Новая выборка всегда начинается сверху, а не с места прошлой прокрутки
+                await tick();
+                listEl?.scrollTo({top: 0});
+            } else {
+                const known = new Set(candidates.map((u) => u.id));
+                const fresh = result.users.filter((u) => !known.has(u.id));
+                // Страница без новых людей: сервер говорит «есть ещё», но листать уже
+                // нечего — останавливаемся, иначе автоподгрузка зациклится на этом ответе
+                if (fresh.length === 0) {
+                    hasMore = false;
+                } else {
+                    candidates = [...candidates, ...fresh];
+                    loadedPage = result.page;
+                    hasMore = result.hasMore;
+                }
+            }
         } catch (err) {
             if (token !== requestId) return;
             console.error(err);
             if (reset) {
                 // Не показываем результаты прошлого поиска как ответ на новый
                 candidates = [];
-                totalCount = 0;
+                loadedPage = 0;
+                activeQuery = search.trim();
+                hasMore = false;
+                loadError = true;
+            } else {
+                // Ошибку догрузки не повторяем сами: иначе запросы пойдут по кругу
                 hasMore = false;
             }
         } finally {
             if (token === requestId) {
+                inFlight = false;
                 loadingCandidates = false;
                 loadingMore = false;
             }
         }
     }
 
-    function loadMore() {
-        if (loadingCandidates || loadingMore || !hasMore) return;
-        loadPage(query, false);
+    // Следующая страница по требованию скролла или короткого списка
+    function requestMore() {
+        if (loadingCandidates || loadingMore || inFlight || !hasMore) return;
+        // Пока дебаунс нового поиска не отработал, старые кандидаты не догружаем
+        if (activeQuery !== query.trim()) return;
+        void loadPage(activeQuery, false);
     }
+
+    // Автоподгрузка: хвост списка в зоне видимости, root — сам скролл-контейнер поповера
+    $effect(() => {
+        const root = listEl;
+        const target = sentinelEl;
+        if (!root || !target) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) requestMore();
+            },
+            {root, rootMargin: PREFETCH_MARGIN},
+        );
+        observer.observe(target);
+
+        return () => observer.disconnect();
+    });
+
+    // Короткий список не даёт прокрутки: хвост виден сразу, но повторного пересечения
+    // не будет. Догружаем, пока список не начнёт прокручиваться или не кончатся люди.
+    $effect(() => {
+        const el = listEl;
+        const more = hasMore;
+        const count = candidates.length;
+        const busy = loadingCandidates || loadingMore;
+        if (!assignOpen || !el || !more || busy || count === 0) return;
+
+        const frame = requestAnimationFrame(() => {
+            if (el.scrollHeight <= el.clientHeight + 4) requestMore();
+        });
+
+        return () => cancelAnimationFrame(frame);
+    });
 
     // При закрытии поиск сбрасывается, чтобы следующее открытие начиналось с первой страницы
     function resetSearch() {
         query = "";
         candidates = [];
         loadedPage = 0;
-        totalCount = 0;
         hasMore = false;
+        activeQuery = "";
+        loadError = false;
     }
 
     async function assign(user: SongUser) {
@@ -180,21 +254,10 @@
                 <Badge variant="ghost">Назначить</Badge>
             </Popover.Trigger>
 
-            <Popover.Content align="end" class="w-72">
-                <Popover.Header>
-                    <Popover.Title>{role.title}</Popover.Title>
-                    <Popover.Description>
-                        {#if totalCount > 0}
-                            Кого назначить · {totalCount} чел.
-                        {:else}
-                            Кого назначить на роль
-                        {/if}
-                    </Popover.Description>
-                </Popover.Header>
-
+            <Popover.Content align="end" class="w-72" aria-label={`Назначить на роль ${role.title}`}>
                 <Command.Root shouldFilter={false}>
                     <Command.Input bind:value={query} placeholder="Поиск участника..."/>
-                    <Command.List>
+                    <Command.List bind:ref={listEl}>
                         {#if loadingCandidates && candidates.length === 0}
                             {#each [0, 1, 2, 3] as item (item)}
                                 <div class="flex items-center gap-2 px-2 py-1.5">
@@ -202,16 +265,17 @@
                                     <Skeleton class="h-4 w-24"/>
                                 </div>
                             {/each}
-                        {:else if !loadingCandidates && candidates.length === 0}
+                        {:else if candidates.length === 0}
                             <Command.Empty>
-                                {query.trim() ? "Никого не нашли" : "Никого нельзя назначить"}
+                                {#if loadError}
+                                    Не удалось загрузить
+                                {:else if query.trim()}
+                                    Никого не нашли
+                                {:else}
+                                    Никого нельзя назначить
+                                {/if}
                             </Command.Empty>
                         {:else}
-                            {#if loadingCandidates}
-                                <div class="px-2 py-1 text-xs text-muted-foreground">
-                                    Ищем…
-                                </div>
-                            {/if}
                             {#each candidates as user (user.id)}
                                 <Command.Item
                                     value={user.id}
@@ -239,18 +303,23 @@
                                 </Command.Item>
                             {/each}
                         {/if}
-                    </Command.List>
 
-                    {#if hasMore}
-                        <button
-                            type="button"
-                            class="mt-1 w-full rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
-                            onclick={loadMore}
-                            disabled={loadingMore}
-                        >
-                            {loadingMore ? "Загружаем…" : `Показать ещё${remaining > 0 ? ` (${remaining})` : ""}`}
-                        </button>
-                    {/if}
+                        {#if candidates.length > 0}
+                            <!-- Хвост списка: цель автоподгрузки и индикатор ожидания.
+                                 Высота постоянная, чтобы список не дёргался при подгрузке. -->
+                            <div
+                                bind:this={sentinelEl}
+                                class="flex h-8 items-center justify-center"
+                                aria-hidden="true"
+                            >
+                                {#if loadingMore || loadingCandidates}
+                                    <span
+                                        class="size-4 animate-spin rounded-full border border-muted-foreground/30 border-t-muted-foreground"
+                                    ></span>
+                                {/if}
+                            </div>
+                        {/if}
+                    </Command.List>
                 </Command.Root>
             </Popover.Content>
         </Popover.Root>
