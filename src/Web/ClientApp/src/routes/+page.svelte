@@ -21,7 +21,7 @@
             }
 
             // eslint-disable-next-line svelte/no-navigation-without-resolve -- маршрут из deep-link'а, известен только в рантайме
-            void goto(resolveStartRoute());
+            void goto(resolveStartRoute(state.user.recapAllowed === true));
         });
     });
 </script>

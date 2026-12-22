@@ -17,12 +17,19 @@ let consumed = false;
 /**
  * Маршрут, на который ведёт deep-link `t.me/<bot>/<app>?startapp=<param>`
  * (бот кидает такие ссылки в чат). Deep-link одноразовый: дальше — обычный старт.
+ *
+ * `recapAllowed` — доступен ли текущему пользователю рекап: пока фича закрыта,
+ * `startapp=wrapped` уводит на профиль, а не на закрытую страницу.
  */
-export function resolveStartRoute(): string {
+export function resolveStartRoute(recapAllowed = false): string {
     const param = getStartParam()?.toLowerCase();
 
     if (!consumed) {
         consumed = true;
+
+        if (param === "wrapped" && !recapAllowed) {
+            return "/app/profile";
+        }
 
         if (param && param in PAGE_BY_START_PARAM) {
             return PAGE_BY_START_PARAM[param];

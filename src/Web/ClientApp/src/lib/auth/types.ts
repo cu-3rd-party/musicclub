@@ -9,6 +9,8 @@ export type UserProfile = {
     lastLoginAt?: string | null;
     createdAt: string;
     updatedAt: string;
+    /** Доступ к «рекапу года»: пункт навигации и deep-link показываем только ему. */
+    recapAllowed: boolean;
 };
 
 export type TokenPair = {

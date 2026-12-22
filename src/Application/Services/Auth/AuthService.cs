@@ -14,6 +14,7 @@ namespace CuMusicClub.Application.Services.Auth;
 
 public class AuthService(
     IOptions<SecurityOptions> securityOptions,
+    IOptions<RecapOptions> recapOptions,
     IRefreshTokenRepository refreshTokens,
     IUserSessionRepository userSessions,
     IPermissionService permissionService,
@@ -82,7 +83,8 @@ public class AuthService(
             await permissionService.GetPermissionValuesAsync(user, cancellationToken),
             null,
             user.CreatedAt,
-            user.UpdatedAt);
+            user.UpdatedAt,
+            recapOptions.Value.IsAllowed(user.UserName));
 
         var session = new AuthSessionDto(accessToken, refreshToken, now + AccessTokenTtl, now, profile);
         await refreshTokens.AddAsync(refreshTokenObj, cancellationToken);

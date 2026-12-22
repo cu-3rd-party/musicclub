@@ -14,7 +14,8 @@ public sealed record UserProfileDto(
     IEnumerable<string> Permissions,
     DateTimeOffset? LastLoginAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool RecapAllowed);
 
 public sealed record UserPreferencesDto(
     bool AllowAdding,

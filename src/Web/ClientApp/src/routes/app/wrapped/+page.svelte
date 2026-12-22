@@ -1,10 +1,12 @@
 <script lang="ts">
     import {onMount} from "svelte";
     import {goto} from "$app/navigation";
+    import {resolve} from "$app/paths";
     import {Avatar, AvatarFallback, AvatarImage} from "$lib/components/ui/avatar";
     import CountUp from "$lib/components/bits/count-up.svelte";
     import BlurText from "$lib/components/bits/blur-text.svelte";
     import {getClubRecap, getMyRecap, type RecapClub, type RecapMe} from "$lib/api/recap";
+    import {authState} from "$lib/auth/store";
     import {motionMode} from "$lib/recap/motion";
     import {reveal} from "$lib/recap/reveal";
     import {getApiErrorMessage} from "$lib/api/errors";
@@ -16,7 +18,11 @@
     let year = $state(new Date().getFullYear());
     let me = $state<RecapMe | null>(null);
     let club = $state<RecapClub | null>(null);
-    let loading = $state(true);
+    let loading = $state(false);
+    // Доступ решает профиль (allowlist на бэкенде). До монтирования ничего не рисуем: SSR-разметки
+    // нет, поэтому у закрытого пользователя страница не мигает заглушкой перед редиректом.
+    let ready = $state(false);
+    let recapAllowed = $state(false);
     let error = $state<string | null>(null);
     let counters = $state(false);
     let effects = $state(false);
@@ -36,10 +42,20 @@
     );
 
     onMount(() => {
+        recapAllowed = $authState.user?.recapAllowed === true;
+        ready = true;
+
+        // Рекап закрыт allowlist'ом: ни данных, ни заглушки — сразу на профиль.
+        if (!recapAllowed) {
+            void goto(resolve("/app/profile"));
+            return;
+        }
+
         year = new Date().getFullYear();
         const mode = motionMode();
         counters = mode.counters;
         effects = mode.effects;
+        loading = true;
         void load();
     });
 
@@ -78,7 +94,9 @@
 
 <div class="recap-root bg-background text-foreground snap-y snap-proximity h-full overflow-y-auto">
     <div class="mx-auto w-full max-w-[26rem]">
-        {#if loading}
+        {#if !ready || !recapAllowed}
+            <!-- Рекап недоступен (или страница ещё не смонтирована): ничего не показываем -->
+        {:else if loading}
             <section class="recap-screen snap-start">
                 <div class="w-full space-y-4">
                     <h1 class="text-4xl font-semibold tracking-tight">Рекап {year}</h1>
