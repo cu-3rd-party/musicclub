@@ -47,7 +47,8 @@ public sealed class YandexLoginBackfillHostedService(
         var search = scope.ServiceProvider.GetRequiredService<IYandexEmailSearchService>();
         if (!search.IsAvailable)
         {
-            logger.LogDebug("Yandex login backfill: Yandex web calendar is not configured, skipping");
+            logger.LogDebug(
+                "Yandex login backfill: поиск по почте недоступен (нет авторизации или пауза после отказа), пропускаем раунд");
             return;
         }
 

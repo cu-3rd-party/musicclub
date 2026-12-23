@@ -115,7 +115,7 @@ public sealed class YandexMayaClient(
 ///     Модель Maya вернула бизнес-ошибку (не связанную с авторизацией).
 /// </summary>
 public class YandexMayaException(string model, string error)
-    : Exception($"Яндекс.Календарь: ошибка модели {model}: {error}")
+    : Exception($"Яндекс: ошибка модели {model}: {error}")
 {
     public string Model { get; } = model;
     public string Error { get; } = error;

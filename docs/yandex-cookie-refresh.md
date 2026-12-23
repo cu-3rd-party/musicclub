@@ -203,6 +203,24 @@ https://passport.yandex.ru/auth/update?retpath=<url-encoded целевой URL>
 Если нужен полностью официальный путь — способ 3 (device flow + `refresh_token`), но это новый клиент
 (`cloud-api.yandex.net`) и регистрация OAuth-приложения, то есть не «минимальная правка».
 
+## Почта: почему `abook-contacts` не работает (проверено 2026-12-23, живой прод-аккаунт)
+
+Подсказки логинов по e-mail (`YandexEmailSearchService` → модель `abook-contacts` в
+`mail.yandex.ru/web-api/models/liza1`) не зависят ни от ckey, ни от браузера:
+
+- `https://mail.yandex.ru/?uid=<uid>` с cookies из файла уводит на `360.yandex.ru/mail/` (2 хопа) и отдаёт `ckey`
+  (68 символов — как у календаря), то есть ckey добывается по HTTP;
+- `POST .../liza1?_m=abook-contacts` с этим ckey, с ckey календаря и **вообще без** `_ckey` даёт один и тот же ответ
+  `{"models":[{"status":"error","error":{"code":"AUTH_NO_AUTH"}}]}` (тело 256 байт);
+- свежий cookie-jar после загрузки страницы почты (26 cookies вместо 22) результата не меняет;
+- календарь с теми же cookies работает: `get-events` → `status: ok`.
+
+Вывод: `liza1` (старый web-API почты) не авторизует эту сессию вообще — ни HTTP-ckey, ни браузерный профиль
+(Playwright на почту никогда не заходил, и `YandexMailClient` всегда ходил по HTTP с теми же cookies). Это не
+регрессия HTTP-продления: деградируют только подсказки логинов по адресной книге почты (email-backfill),
+календарь и занятость не затронуты. В бэкенде на такой отказ — одна строка Warning и часовой предохранитель
+(`YandexMailApiCircuit`), иначе повтор идёт на каждого пользователя (в проде — цикл раз в ~2 секунды).
+
 ## Что нужно проверить на живом аккаунте (только шаги)
 
 1. **Срок жизни цепочки.** Раз в сутки вызывать `/auth/update` с текущими cookies и писать в лог: был ли выдан
@@ -218,8 +236,8 @@ https://passport.yandex.ru/auth/update?retpath=<url-encoded целевой URL>
 6. **OAuth.** Зарегистрировать приложение со скоупами `calendar:events.read calendar:free_busy.read`, пройти
    device flow, проверить `POST /v1/calendar/free-busy/users/search` для своего email и для чужого (ожидаемо `403`),
    затем `grant_type=refresh_token` через 3 месяца.
-7. **Почта.** Проверить, что отдаёт `https://mail.yandex.ru/?uid=<uid>` с текущими cookies (сейчас `301`) и каким
-   URL сейчас отдаётся `ckey`.
+7. **Почта.** Проверено (см. «Почта: почему `abook-contacts` не работает»): `mail.yandex.ru` уводит на 360-почту и
+   ckey отдаёт, но `liza1`/`abook-contacts` отвечает `AUTH_NO_AUTH` при любой ckey.
 
 ## Не подтверждено
 
