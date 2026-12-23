@@ -4,7 +4,7 @@ name: CI/CD
 # pull_request: тесты.
 # push в master: тесты, сборка изменившихся образов, доставка на dev.
 # Prod — вручную: Actions → CI/CD → Run workflow (ветка master) с галочкой deploy_prod;
-# прогон доставляет на dev, затем на prod тот же коммит.
+# доставляются образы этого коммита, если они уже собраны (иначе шаг пишет warning и пропускает приложение).
 #
 # Деплой = доставка в self-service (cu3rd/self-service, проект projects/musicclub.yaml):
 # PR бота доставки с новым тегом образа, дальше Argo CD выкатывает сам.
@@ -249,12 +249,15 @@ jobs:
 
   deploy-prod:
     name: Deliver to prod (self-service)
-    needs: [deploy-dev]
+    # Прод не ждёт пересборки: ручной прогон доставляет уже опубликованные образы
+    # этого коммита (наличие проверяется шагом ниже), поэтому гонять его можно
+    # на любом собранном sha — в том числе когда изменения образов не было.
+    needs: [changes, test]
     if: >-
       always() && !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
       (inputs.deploy_prod == true || inputs.deploy_prod == 'true') &&
-      needs.deploy-dev.result == 'success'
+      needs.changes.result == 'success' && needs.test.result == 'success'
     runs-on: musicclub-ci
     enable-openid-connect: true
     container:
