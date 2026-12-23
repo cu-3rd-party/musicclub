@@ -183,6 +183,7 @@ public static class DependencyInjection
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(YandexConnectRetry))));
         builder.Services.AddSingleton<IYandexWebSession, YandexWebSession>();
         builder.Services.AddSingleton<IYandexMayaClient, YandexMayaClient>();
+        builder.Services.AddSingleton<YandexMailApiCircuit>();
         builder.Services.AddSingleton<IYandexMailClient, YandexMailClient>();
         builder.Services.AddScoped<ICalDavOperations, YandexWebCalendarOperations>();
         builder.Services.AddScoped<IExternalScheduleProvider, YandexWebScheduleProvider>();

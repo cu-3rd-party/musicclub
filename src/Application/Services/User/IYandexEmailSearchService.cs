@@ -7,14 +7,15 @@ namespace CuMusicClub.Application.Services.User;
 public interface IYandexEmailSearchService
 {
     /// <summary>
-    /// Whether the search can be performed at all (web calendar provider with configured auth).
+    /// Whether the search can be performed at all (web calendar provider with configured auth, mail API not
+    /// tripped by the cooldown circuit).
     /// </summary>
     bool IsAvailable { get; }
 
     /// <summary>
     /// Searches for a Yandex email by "Фамилия Имя" format.
-    /// Returns email if found unambiguously, null otherwise.
-    /// Throws if Yandex could not be queried (auth/network errors).
+    /// Returns email if found unambiguously, null otherwise (including when the mail API is unavailable —
+    /// search never throws because of it).
     /// </summary>
     Task<string?> SearchEmailByNameAsync(string query, CancellationToken ct = default);
 }

@@ -60,12 +60,23 @@ public class YandexEmailBackfillService(
     public async Task<YandexLoginBackfillResult> BackfillAllUsersAsync(CancellationToken ct = default)
     {
         var users = await guessRepository.GetUsersToGuessAsync(ct);
-        int found = 0, notFound = 0, conflicts = 0, errors = 0, consecutiveErrors = 0;
+        int found = 0, notFound = 0, conflicts = 0, errors = 0, consecutiveErrors = 0, processed = 0;
 
         foreach (var user in users)
         {
             ct.ThrowIfCancellationRequested();
 
+            // Почта отвечает AUTH_NO_AUTH и предохранитель её закрыл: останавливаем раунд, чтобы не
+            // пометить всех пользователей «не найдено» из-за недоступного API
+            if (!emailSearchService.IsAvailable)
+            {
+                logger.LogInformation(
+                    "Yandex login backfill: поиск по почте недоступен, раунд остановлен на {Processed} из {Total} пользователей",
+                    processed, users.Count);
+                break;
+            }
+
+            processed++;
             var status = await GuessLoginAsync(user, ct);
             switch (status)
             {

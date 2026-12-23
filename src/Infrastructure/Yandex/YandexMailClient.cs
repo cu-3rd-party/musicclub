@@ -12,7 +12,8 @@ namespace CuMusicClub.Infrastructure.Yandex;
 public interface IYandexMailClient
 {
     /// <summary>
-    ///     Вызывает модель и возвращает её <c>data</c>. При ошибке один раз обновляет сессию и повторяет.
+    ///     Вызывает модель и возвращает её <c>data</c>. При ошибке делает ровно один повтор, затем закрывает
+    ///     почтовый API предохранителем на час и возвращает пустой <see cref="JsonElement" /> (не бросает).
     /// </summary>
     Task<JsonElement> CallAsync(string model, object parameters, CancellationToken ct = default);
 }
@@ -20,37 +21,47 @@ public interface IYandexMailClient
 public sealed class YandexMailClient(
     IHttpClientFactory httpClientFactory,
     IYandexWebSession session,
+    YandexMailApiCircuit circuit,
     ILogger<YandexMailClient> logger) : IYandexMailClient
 {
     private const string ModelsUrl = "https://mail.yandex.ru/web-api/models/liza1?_m=";
 
+    /// <summary>Первая попытка + один повтор после перечитывания cookies. Дальше — предохранитель.</summary>
+    private const int MaxAttempts = 2;
+
     public async Task<JsonElement> CallAsync(string model, object parameters, CancellationToken ct = default)
     {
-        for (var attempt = 0;; attempt++)
+        if (circuit.IsOpen)
+            return default;
+
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
             try
             {
                 var state = await session.GetStateAsync(ct);
                 var ckey = await session.GetMailCKeyAsync(ct);
                 return await SendAsync(state, ckey, model, parameters, ct);
             }
-            catch (YandexWebAuthException ex) when (attempt == 0)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                logger.LogWarning("♻️ Яндекс.Почта отклонила {Model}: {Reason}. Обновляем сессию...", model, ex.Message);
-                await session.RefreshAsync(ct: ct);
+                throw;
             }
-            catch (YandexCKeyUnavailableException ex) when (attempt == 0)
+            catch (Exception ex)
             {
-                // ckey почты не нашёлся — это не «сессия протухла»: браузер не поднимаем,
-                // просто перечитываем cookies из файла и пробуем ещё раз
-                logger.LogWarning("📮 Почта не отдала ckey: {Reason}. Перечитываем cookies без браузера...", ex.Message);
-                session.Invalidate();
+                if (attempt < MaxAttempts)
+                {
+                    // Один повтор: возможно, ckey или cookies устарели. Больше не повторяем —
+                    // иначе на каждого пользователя получается цикл, который ничего не лечит
+                    logger.LogDebug("📮 Почтовый web-API: {Message}. Один повтор после перечитывания cookies",
+                        ex.Message);
+                    session.Invalidate();
+                    continue;
+                }
+
+                circuit.Open(ex.Message);
+                return default;
             }
-            catch (YandexMayaException ex) when (attempt == 0)
-            {
-                // Как reload_session() в yandex_api.py: любая ошибка модели лечится перечитыванием ckey
-                logger.LogWarning("♻️ {Message}. Перечитываем ckey и повторяем...", ex.Message);
-                session.Invalidate();
-            }
+
+        return default;
     }
 
     private async Task<JsonElement> SendAsync(YandexWebAuthState state, string ckey, string model,

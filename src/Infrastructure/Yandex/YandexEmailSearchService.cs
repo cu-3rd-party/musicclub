@@ -11,6 +11,7 @@ namespace CuMusicClub.Infrastructure.Yandex;
 public class YandexEmailSearchService(
     IYandexMailClient mailClient,
     IYandexWebSession session,
+    YandexMailApiCircuit circuit,
     ILogger<YandexEmailSearchService> logger) : IYandexEmailSearchService
 {
     private const int FullNamePageSize = 5;
@@ -18,7 +19,7 @@ public class YandexEmailSearchService(
 
     public bool IsAvailable
     {
-        get { return session.IsConfigured; }
+        get { return session.IsConfigured && !circuit.IsOpen; }
     }
 
     public async Task<string?> SearchEmailByNameAsync(string query, CancellationToken ct = default)
