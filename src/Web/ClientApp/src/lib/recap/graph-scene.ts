@@ -1,4 +1,4 @@
-import {forceCenter, forceLink, forceManyBody, forceSimulation} from "d3-force-3d";
+import {forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation} from "d3-force-3d";
 import type {SimulationLinkDatum, SimulationNodeDatum} from "d3-force-3d";
 import * as THREE from "three";
 import {OrbitControls} from "three/examples/jsm/controls/OrbitControls.js";
@@ -35,6 +35,8 @@ import {
  *
  * Прочее:
  * - DPR ровно 1: точки и линии мягкие, а пикселей вчетверо меньше;
+ * - точки пишут глубину (alpha-тест вместо блендинга), поэтому ближний человек
+ *   закрывает дальнего — порядок вершин в буфере на картинку не влияет;
  * - постоянного rAF-цикла нет: камера обходит граф 4.5 с после раскладки, дальше кадры
  *   рисуются только на взаимодействие и через 900 мс замирают;
  * - один замер fps после старта, при нехватке — уровень упрощения (см. `quality.ts`);
@@ -79,28 +81,57 @@ const ORBIT_MS = 4500;
 const PROBE_MS = 1800;
 const PROBE_PAUSE_MS = 1200;
 const AUTO_ORBIT_SPEED = 0.45;
-/** Потолок тиков раскладки: страховка от бесконечного «дрожания» на плотных графах. */
-const MAX_TICKS = 260;
+/**
+ * Потолок тиков раскладки: страховка от бесконечного «дрожания» на плотных графах.
+ * Тиков нужно много: слабое притяжение и медленное остывание (см. alphaDecay) дают
+ * раскладку, где люди стоят реже, но садятся они дольше.
+ */
+const MAX_TICKS = 900;
+/** Тиков за кадр: медленное остывание при этом не удлиняет анимацию раскладки. */
+const TICKS_PER_FRAME = 4;
 /**
  * Размер аватарки задаётся в экранных пикселях, а не в мировых единицах: тогда он
  * одинаков на любом канвасе, а стоимость кадра ограничена сверху (N × px²) — в
  * программном растеризаторе именно площадь спрайтов съедает бюджет кадра.
  */
-const NODE_BASE_PX = 14;
-const NODE_PX_PER_SONG = 1;
+const NODE_BASE_PX = 8;
+const NODE_PX_PER_SONG = 0.6;
 /**
  * Дальше размер не растёт: в программном растеризаторе стоимость спрайта — это его
- * площадь, и «самый активный» кружок в 28 px съедал больше fps, чем остальные вместе.
+ * площадь, а крупный кружок ещё и съедает зазор до соседей — на 80 людях полотно
+ * превращается в кашу.
  */
 const NODE_MAX_SONGS = 10;
 const NODE_MAX_PX = NODE_BASE_PX + NODE_MAX_SONGS * NODE_PX_PER_SONG;
-const PICK_MIN_PX = 14;
+/** Порог попадания курсора: точка стала мельче, но палец остаётся той же ширины. */
+const PICK_MIN_PX = 10;
 /**
  * Доля длины ребра, которую срезаем у каждого конца. Связь начинается не в центре
  * аватарки, а на её краю: так линии не просвечивают сквозь лица, и заодно исчезает
  * почти половина пикселей заливки — в программном растеризаторе это и есть fps.
  */
 const LINK_TRIM = 0.3;
+/**
+ * Раскладка: длинное ребро и слабое притяжение при заметном расталкивании. При 80 людях
+ * и пятистах связях это единственный способ получить зазоры между кружками — иначе
+ * притяжение стягивает всех в плотный клубок в центре кадра.
+ */
+const LINK_BASE_DISTANCE = 34;
+const LINK_WEIGHT_DISTANCE = 88;
+const LINK_STRENGTH = 0.2;
+const CHARGE_STRENGTH = -110;
+const CHARGE_DISTANCE_MAX = 1600;
+/**
+ * Отталкивание вплотную: без него в плотном графе остаются пары, севшие друг на друга
+ * (связь стягивает сильнее, чем расталкивает заряд), и на экране это читается как
+ * «кружки налипли». Радиус в мировых единицах — примерно 2,5 диаметра аватарки.
+ */
+const COLLIDE_RADIUS = 20;
+/** Медленное остывание: раскладке нужно больше тиков, зато она садится ровнее. */
+const ALPHA_DECAY = 0.012;
+const ALPHA_MIN = 0.0005;
+/** Радиус стартовой сферы: раскладка начинается не из вырожденного центра. */
+const START_SPREAD = 260;
 const CLICK_SLOP_PX = 8;
 const CLICK_MAX_MS = 500;
 
@@ -157,9 +188,9 @@ export async function createPeopleScene(
         antialias: false,
         alpha: false,
         stencil: false,
-        // Глубина не нужна: точки и связи не перекрывают друг друга по z,
-        // а лишний буфер глубины — это ещё один full-screen clear каждый кадр.
-        depth: false,
+        // Буфер глубины обязателен: ближний человек должен закрывать дальнего
+        // (см. pointsMat) — без depth-теста порядок решает порядок отрисовки.
+        depth: true,
         powerPreference: "low-power",
     });
     renderer.setPixelRatio(pixelRatio);
@@ -392,7 +423,9 @@ export async function createPeopleScene(
         sizesPx = new Float32Array(simNodes.length);
         const positions = new Float32Array(simNodes.length * 3);
         const uvs = new Float32Array(simNodes.length * 2);
-        const alphas = new Float32Array(simNodes.length).fill(1);
+        // Яркость, а не прозрачность: материал непрозрачный (глубина), поэтому «погасить»
+        // выбранного можно только затемнением цвета — альфа ушла под alpha-тест.
+        const fades = new Float32Array(simNodes.length).fill(1);
         for (let i = 0; i < simNodes.length; i++) {
             const node = simNodes[i];
             sizesPx[i] = NODE_BASE_PX + Math.min(node.songs, NODE_MAX_SONGS) * NODE_PX_PER_SONG;
@@ -408,15 +441,19 @@ export async function createPeopleScene(
         pointsGeom.setAttribute("position", new THREE.BufferAttribute(positions, 3));
         pointsGeom.setAttribute("aUv", new THREE.BufferAttribute(uvs, 2));
         pointsGeom.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
-        pointsGeom.setAttribute("aAlpha", new THREE.BufferAttribute(alphas, 1));
+        pointsGeom.setAttribute("aFade", new THREE.BufferAttribute(fades, 1));
 
         pointsMat = new THREE.ShaderMaterial({
             uniforms,
             vertexShader: POINTS_VERTEX,
             fragmentShader: POINTS_FRAGMENT,
-            transparent: true,
-            depthWrite: false,
-            depthTest: false,
+            // Непрозрачный материал с alpha-тестом в шейдере (см. POINTS_FRAGMENT):
+            // точки пишут глубину, и ближний человек закрывает дальнего независимо от
+            // порядка вершин. Блендинг (`transparent: true`) вернул бы прежний баг —
+            // three выключает depth-write у прозрачных объектов.
+            transparent: false,
+            depthTest: true,
+            depthWrite: true,
         });
 
         points = new THREE.Points(pointsGeom, pointsMat);
@@ -476,15 +513,18 @@ export async function createPeopleScene(
         sim = forceSimulation<SimNode>(simNodes, 3)
             .force(
                 "link",
+                // Связь тянет слабо, ребро длинное: у плотного графа (80 человек, 500 связей)
+                // сильное притяжение стягивает всех в центр — людей не разобрать.
                 forceLink<SimNode, SimLink>(simLinks)
                     .id((node) => node.id)
-                    .distance((link) => 26 + 60 / Math.max(1, link.weight))
-                    .strength(0.35),
+                    .distance((link) => LINK_BASE_DISTANCE + LINK_WEIGHT_DISTANCE / Math.max(1, link.weight))
+                    .strength(LINK_STRENGTH),
             )
-            .force("charge", forceManyBody<SimNode>().strength(-42).distanceMax(700))
+            .force("charge", forceManyBody<SimNode>().strength(CHARGE_STRENGTH).distanceMax(CHARGE_DISTANCE_MAX))
+            .force("collide", forceCollide<SimNode>(COLLIDE_RADIUS).iterations(2).strength(0.9))
             .force("center", forceCenter<SimNode>(0, 0, 0))
             .stop();
-        sim.alpha(1).alphaDecay(0.055).alphaMin(0.001);
+        sim.alpha(1).alphaDecay(ALPHA_DECAY).alphaMin(ALPHA_MIN);
         ticks = 0;
     }
 
@@ -599,10 +639,16 @@ export async function createPeopleScene(
         let keep = false;
 
         if (simulating) {
-            sim.tick();
-            ticks++;
+            // Несколько тиков за кадр: медленное остывание (ALPHA_DECAY) требует сотен
+            // тиков, но анимация раскладки не должна растягиваться на десять секунд.
+            let settled = false;
+            for (let step = 0; step < TICKS_PER_FRAME && !settled; step++) {
+                sim.tick();
+                ticks++;
+                settled = ticks >= MAX_TICKS || sim.alpha() <= sim.alphaMin();
+            }
             writePositions();
-            if (ticks >= MAX_TICKS || sim.alpha() <= sim.alphaMin()) {
+            if (settled) {
                 simulating = false;
                 onSettled(false);
             } else {
@@ -691,29 +737,81 @@ export async function createPeopleScene(
         }
     }
 
-    /** Вписывает осевшую раскладку в кадр: камера смотрит в центр с небольшим наклоном. */
+    /**
+     * Вписывает осевшую раскладку в кадр: камера смотрит в центр с небольшим наклоном.
+     *
+     * Радиуса облака мало: облако в 3D — не шар, и по самому дальнему выносу камера
+     * отъезжает так, что основная масса людей висит мелким пятном в центре. Поэтому
+     * после оценки по радиусу дистанцию подгоняем по фактической проекции — крайние
+     * кружки (с учётом их размера) должны попадать в кадр, но не липнуть к рамке.
+     */
     function fitCamera(): void {
         let radius = 1;
         for (const node of simNodes) {
             radius = Math.max(radius, Math.hypot(node.x ?? 0, node.y ?? 0, node.z ?? 0));
         }
         const fov = (camera.fov * Math.PI) / 180;
-        // Отступ под аватарки считается в пикселях: половина самой крупной не должна
-        // вылезать за кадр, а её мировые размеры зависят от получившейся дистанции.
-        const pad = Math.max(0.5, 1 - NODE_MAX_PX / Math.max(1, height() * pixelRatio));
-        const distance = radius / Math.tan(fov / 2) / pad;
-        camera.position.set(0, distance * 0.18, distance);
-        controls.target.set(0, 0, 0);
-        controls.update();
+        let distance = Math.max(1, radius / Math.tan(fov / 2));
+
+        const place = () => {
+            camera.position.set(0, distance * 0.18, distance);
+            controls.target.set(0, 0, 0);
+            controls.update();
+            camera.updateMatrixWorld(true);
+        };
+        place();
+
+        // Запас на самый крупный кружок: крайние точки вписываем чуть внутрь рамки.
+        const frame = 1 - (NODE_MAX_PX * 1.5) / Math.max(80, Math.min(width(), height()));
+        for (let pass = 0; pass < 2; pass++) {
+            const extent = projectedExtent();
+            const reach = Math.max(extent.x, extent.y);
+            if (!(reach > 0.05)) break;
+            const next = Math.max(controls.minDistance, distance * (reach / frame));
+            if (Math.abs(next - distance) < distance * 0.01) break;
+            distance = next;
+            place();
+        }
+
         applyNodeSizes();
+    }
+
+    /**
+     * Насколько облако выходит за кадр: 1 — самая крайняя точка ровно на краю.
+     * Считаем по проекции центров плюс половина экранного размера кружка.
+     */
+    function projectedExtent(): {x: number; y: number} {
+        const halfWidth = Math.max(1, width() / 2);
+        const halfHeight = Math.max(1, height() / 2);
+        const vector = new THREE.Vector3();
+        let x = 0;
+        let y = 0;
+        for (let i = 0; i < simNodes.length; i++) {
+            const node = simNodes[i];
+            vector.set(node.x ?? 0, node.y ?? 0, node.z ?? 0).project(camera);
+            const halfPx = (sizesPx[i] ?? NODE_BASE_PX) / 2;
+            x = Math.max(x, Math.abs(vector.x) + halfPx / halfWidth);
+            y = Math.max(y, Math.abs(vector.y) + halfPx / halfHeight);
+        }
+        return {x, y};
     }
 
     /** Переводит пиксельные размеры аватарок в мировые под текущую камеру и полотно. */
     function applyNodeSizes(): void {
         if (!pointsGeom || sizes.length === 0) return;
-        const distance = Math.max(1, camera.position.length());
-        const scale = distance / Math.max(1, uniforms.uPixels.value);
-        for (let i = 0; i < sizes.length; i++) sizes[i] = sizesPx[i] * scale;
+        // Мировой размер берём пропорционально глубине конкретной точки: тогда проекция
+        // возвращает ровно sizesPx, и ближние кружки не раздуваются вдвое относительно
+        // дальних (в перспективе они бы это делали: у ближней точки делитель меньше).
+        const uPixels = Math.max(1, uniforms.uPixels.value);
+        const forward = camera.getWorldDirection(new THREE.Vector3());
+        const toNode = new THREE.Vector3();
+        const origin = camera.position;
+        for (let i = 0; i < sizes.length; i++) {
+            const node = simNodes[i];
+            toNode.set(node.x ?? 0, node.y ?? 0, node.z ?? 0).sub(origin);
+            const depth = Math.max(1, toNode.dot(forward));
+            sizes[i] = (sizesPx[i] * depth) / uPixels;
+        }
         (pointsGeom.getAttribute("aSize") as THREE.BufferAttribute).needsUpdate = true;
     }
 
@@ -823,14 +921,15 @@ export async function createPeopleScene(
         holdRender();
     }
 
-    /** Перекраска при выборе: прозрачность людей и цвет связей — обновление двух буферов. */
+    /** Перекраска при выборе: яркость людей и цвет связей — обновление двух буферов. */
     function applyHighlight(): void {
         if (pointsGeom) {
-            const attribute = pointsGeom.getAttribute("aAlpha") as THREE.BufferAttribute;
+            const attribute = pointsGeom.getAttribute("aFade") as THREE.BufferAttribute;
             const array = attribute.array as Float32Array;
             const dim = highlight.size > 0;
             for (let i = 0; i < simNodes.length; i++) {
-                array[i] = !dim || highlight.has(simNodes[i].id) ? 1 : 0.25;
+                // Непрозрачный материал: «погасить» можно только цветом, не альфой.
+                array[i] = !dim || highlight.has(simNodes[i].id) ? 1 : 0.28;
             }
             attribute.needsUpdate = true;
         }
@@ -1079,16 +1178,16 @@ const POINTS_VERTEX = /* glsl */ `
 uniform float uPixels;
 attribute vec2 aUv;
 attribute float aSize;
-attribute float aAlpha;
+attribute float aFade;
 varying vec2 vOrigin;
-varying float vAlpha;
+varying float vFade;
 
 void main() {
     vec4 view = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * view;
     gl_PointSize = aSize * uPixels / max(0.001, -view.z);
     vOrigin = aUv;
-    vAlpha = aAlpha;
+    vFade = aFade;
 }
 `;
 
@@ -1098,13 +1197,15 @@ const POINTS_FRAGMENT = /* glsl */ `
 uniform sampler2D uAtlas;
 uniform float uCell;
 varying vec2 vOrigin;
-varying float vAlpha;
+varying float vFade;
 
 void main() {
-    // Без discard: фон непрозрачный, поэтому прозрачные пиксели и так не видно,
-    // а ветвление в программном растеризаторе стоит дороже обычного блендинга.
-    vec4 color = texture2D(uAtlas, vOrigin + gl_PointCoord * uCell);
-    gl_FragColor = vec4(color.rgb, color.a * vAlpha);
+    vec4 texel = texture2D(uAtlas, vOrigin + gl_PointCoord * uCell);
+    // alpha-тест вместо блендинга: углы ячейки (вне кружка) отбрасываем, остальное
+    // пишем непрозрачным. Так на точку приходится один фрагмент, материал остаётся
+    // без блендинга, а значит depth-write работает и ближний узел закрывает дальнего.
+    if (texel.a < 0.5) discard;
+    gl_FragColor = vec4(texel.rgb * vFade, 1.0);
 }
 `;
 
@@ -1115,7 +1216,7 @@ function startPosition(index: number): {x: number; y: number; z: number} {
     const y = 1 - (index / Math.max(1, 120)) * 2;
     const radius = Math.sqrt(Math.max(0, 1 - y * y));
     const theta = golden * index;
-    const spread = 140;
+    const spread = START_SPREAD;
     return {
         x: Math.cos(theta) * radius * spread,
         y: y * spread,
