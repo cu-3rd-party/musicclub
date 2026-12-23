@@ -12,10 +12,22 @@ function data(nodes: GraphData["nodes"], links: GraphData["links"]): GraphData {
 }
 
 test("план каждого уровня упрощает только то, что заявлено", () => {
-    assert.deepEqual(planFor(0), { level: 0, minWeight: 1, maxNodes: 120, textureSize: 96 });
-    assert.deepEqual(planFor(1), { level: 1, minWeight: 2, maxNodes: 120, textureSize: 96 });
-    assert.deepEqual(planFor(2), { level: 2, minWeight: 2, maxNodes: 60, textureSize: 96 });
-    assert.deepEqual(planFor(3), { level: 3, minWeight: 2, maxNodes: 60, textureSize: 64 });
+    assert.deepEqual(planFor(0), { level: 0, minWeight: 1, maxNodes: 120, textureSize: 64, links: true });
+    assert.deepEqual(planFor(1), { level: 1, minWeight: 2, maxNodes: 120, textureSize: 64, links: true });
+    assert.deepEqual(planFor(2), { level: 2, minWeight: 2, maxNodes: 60, textureSize: 64, links: true });
+    assert.deepEqual(planFor(3), { level: 3, minWeight: 2, maxNodes: 60, textureSize: 32, links: false });
+});
+
+test("уровень 3 оставляет только людей, без связей", () => {
+    const input = data(
+        [node("a", 5), node("b", 4)],
+        [{ source: "a", target: "b", weight: 9 }],
+    );
+
+    const result = applyPlan(planFor(3), input);
+
+    assert.equal(result.nodes.length, 2);
+    assert.deepEqual(result.links, []);
 });
 
 test("уровень 1 отбрасывает связи в одну общую песню, узлы не трогает", () => {

@@ -5,10 +5,10 @@
  * объёму данных, не трогает three и WebGL, поэтому покрывается обычным юнит-тестом.
  *
  * Уровни:
- *   0 — полный граф (все связи, до 120 узлов, текстуры 96px);
+ *   0 — полный граф (все связи, до 120 узлов, атлас аватарок 64px);
  *   1 — только связи от двух общих песен (вес 1 даёт больше всего рёбер, а читается слабее всех);
  *   2 — плюс обрезка до 60 самых поющих людей;
- *   3 — плюс текстуры 64px без сглаживания.
+ *   3 — плюс атлас 32px и без связей: остаются только люди.
  */
 
 export type QualityLevel = 0 | 1 | 2 | 3;
@@ -23,8 +23,10 @@ export type QualityPlan = {
     minWeight: number;
     /** Потолок числа людей в кадре. */
     maxNodes: number;
-    /** Сторона текстуры аватарки в пикселях. */
+    /** Сторона ячейки атласа аватарок в пикселях. */
     textureSize: number;
+    /** Рисовать ли связи на этом уровне. */
+    links: boolean;
 };
 
 /** Ниже этого fps включаем следующий уровень упрощения. */
@@ -34,10 +36,10 @@ export const TARGET_FPS = 55;
 export const TEXTURE_DOWNGRADE_MIN_NODES = 40;
 
 const PLANS: Record<QualityLevel, QualityPlan> = {
-    0: { level: 0, minWeight: 1, maxNodes: 120, textureSize: 96 },
-    1: { level: 1, minWeight: 2, maxNodes: 120, textureSize: 96 },
-    2: { level: 2, minWeight: 2, maxNodes: 60, textureSize: 96 },
-    3: { level: 3, minWeight: 2, maxNodes: 60, textureSize: 64 },
+    0: { level: 0, minWeight: 1, maxNodes: 120, textureSize: 64, links: true },
+    1: { level: 1, minWeight: 2, maxNodes: 120, textureSize: 64, links: true },
+    2: { level: 2, minWeight: 2, maxNodes: 60, textureSize: 64, links: true },
+    3: { level: 3, minWeight: 2, maxNodes: 60, textureSize: 32, links: false },
 };
 
 export function planFor(level: QualityLevel): QualityPlan {
@@ -56,9 +58,11 @@ export function applyPlan(plan: QualityPlan, data: GraphData): GraphData {
         .slice(0, plan.maxNodes);
 
     const kept = new Set(nodes.map((node) => node.id));
-    const links = data.links.filter(
-        (link) => link.weight >= plan.minWeight && kept.has(link.source) && kept.has(link.target),
-    );
+    const links = plan.links
+        ? data.links.filter(
+              (link) => link.weight >= plan.minWeight && kept.has(link.source) && kept.has(link.target),
+          )
+        : [];
 
     return { nodes, links };
 }
@@ -68,8 +72,8 @@ export function applyPlan(plan: QualityPlan, data: GraphData): GraphData {
  * или если очередной уровень ничего не меняет в данных (упрощать нечего —
  * например, в графе нет слабых связей, а людей и так меньше 60).
  *
- * Смена размера текстур считается упрощением только на графе от 40 человек:
- * на десятке спрайтов выигрыша нет, а буквы на 64px читаются заметно хуже.
+ * Смена размера текстур и отключение связей считаются упрощением только на графе
+ * от 40 человек: на десятке узлов выигрыша нет, а картинка заметно беднеет.
  */
 export function chooseLevel(fps: number, current: QualityLevel, data: GraphData): QualityLevel {
     if (!Number.isFinite(fps) || fps <= 0 || fps >= TARGET_FPS) return current;
@@ -78,10 +82,14 @@ export function chooseLevel(fps: number, current: QualityLevel, data: GraphData)
     for (let level = current + 1; level <= 3; level++) {
         const plan = planFor(level as QualityLevel);
         const counts = countsOf(applyPlan(plan, data));
-        const fewer = counts.nodes < currentCounts.nodes || counts.links < currentCounts.links;
-        const smallerTextures =
-            plan.textureSize < planFor(current).textureSize && counts.nodes >= TEXTURE_DOWNGRADE_MIN_NODES;
-        if (fewer || smallerTextures) return level as QualityLevel;
+        // Отключение связей целиком — это не «меньше рёбер», а другой вид картинки:
+        // такой шаг проходим только через cheaper, с порогом по числу людей.
+        const fewerLinks = plan.links && counts.links < currentCounts.links;
+        const fewer = counts.nodes < currentCounts.nodes || fewerLinks;
+        const cheaper =
+            counts.nodes >= TEXTURE_DOWNGRADE_MIN_NODES &&
+            (plan.textureSize < planFor(current).textureSize || (planFor(current).links && !plan.links));
+        if (fewer || cheaper) return level as QualityLevel;
     }
     return current;
 }

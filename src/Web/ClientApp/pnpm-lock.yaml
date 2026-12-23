@@ -7,9 +7,6 @@ settings:
 importers:
     .:
         dependencies:
-            3d-force-graph:
-                specifier: ^1.81.5
-                version: 1.81.5
             "@fontsource-variable/geist":
                 specifier: ^5.2.9
                 version: 5.3.0
@@ -25,6 +22,9 @@ importers:
             cytoscape:
                 specifier: ^3.34.0
                 version: 3.34.1
+            d3-force-3d:
+                specifier: ^3.0.9
+                version: 3.0.9
             gsap:
                 specifier: ^3.15.0
                 version: 3.15.0
@@ -118,20 +118,6 @@ importers:
                 version: 8.2.2(@types/node@24.13.3)(jiti@2.7.0)
 
 packages:
-    3d-force-graph@1.81.5:
-        resolution:
-            {
-                integrity: sha512-C3LDg7xiQHi9tEx/mYz4OHJdPRbUl/OTYDEusLZebGI/+b+Tox7SZx3zOt+ltoGTM77gq81ViW0jbWLZE9p7/A==,
-            }
-        engines: { node: ">=12" }
-
-    "@babel/runtime@7.29.20":
-        resolution:
-            {
-                integrity: sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==,
-            }
-        engines: { node: ">=6.9.0" }
-
     "@dimforge/rapier3d-compat@0.12.0":
         resolution:
             {
@@ -1005,12 +991,6 @@ packages:
                 integrity: sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA==,
             }
 
-    "@tweenjs/tween.js@25.0.0":
-        resolution:
-            {
-                integrity: sha512-XKLA6syeBUaPzx4j3qwMqzzq+V4uo72BnlbOjmuljLrRqdsd3qnzvZZoxvMHZ23ndsRS4aufU6JOZYpCbU6T1A==,
-            }
-
     "@types/cookie@0.6.0":
         resolution:
             {
@@ -1159,13 +1139,6 @@ packages:
                 integrity: sha512-YR65gGdGvTUAWLldC3xLOvOzamdGzB4A5/N8rehEaHs3Zvoe39BhgY+u0SPch1OvrVTfLcc55wsSgK2NcnTS/A==,
             }
         engines: { node: ^18.18.0 || ^20.9.0 || >=21.1.0 }
-
-    accessor-fn@1.5.3:
-        resolution:
-            {
-                integrity: sha512-rkAofCwe/FvYFUlMB0v0gWmhqtfAtV1IUkdPbfhTUyYniu5LrC0A0UJkTH0Jv3S8SvwkmfuAlY+mQIJATdocMA==,
-            }
-        engines: { node: ">=12" }
 
     acorn-jsx@5.3.2:
         resolution:
@@ -1327,25 +1300,11 @@ packages:
             }
         engines: { node: ">=0.10" }
 
-    d3-array@3.2.5:
-        resolution:
-            {
-                integrity: sha512-Th8qGXoBalmWsstpkuhmBuTsBQIFqYOJtjlBvNVvBfJ8E3uYusBUwUR8HU20U0qKKQkgCvKyR1YjiozWadk5QA==,
-            }
-        engines: { node: ">=12" }
-
     d3-binarytree@1.0.4:
         resolution:
             {
                 integrity: sha512-ujMpBS5cHHooa+pB1yiVXHDjAxOc8mkCTfZa2tkcB8FuYWk14iyc7qHymoY6oiQdsXynrONhq+EUdFfP3Xr8uA==,
             }
-
-    d3-color@3.1.1:
-        resolution:
-            {
-                integrity: sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA==,
-            }
-        engines: { node: ">=12" }
 
     d3-dispatch@3.0.2:
         resolution:
@@ -1358,20 +1317,6 @@ packages:
         resolution:
             {
                 integrity: sha512-Pl6xEMHwAI2+CcelfvXJTRjjzasdDzpR7rm05NOtqK6YgempAdFl/hE6t5H/repbgKvO+PDv5mfTM7NcwjbU8Q==,
-            }
-        engines: { node: ">=12" }
-
-    d3-format@3.1.3:
-        resolution:
-            {
-                integrity: sha512-+F+/49swqmGuQJmSKnVMIDH/QkEFV5li9QRj0xm/KhyAUBv099O5PrvpQFxBp24PYph17Mnvt9mjKQV0ii0nMA==,
-            }
-        engines: { node: ">=12" }
-
-    d3-interpolate@3.0.2:
-        resolution:
-            {
-                integrity: sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ==,
             }
         engines: { node: ">=12" }
 
@@ -1388,52 +1333,10 @@ packages:
             }
         engines: { node: ">=12" }
 
-    d3-scale-chromatic@3.1.1:
-        resolution:
-            {
-                integrity: sha512-lA5gfN2yMvmChubmptnDiBfeGpHD7Yb1EbvCz0TZE0WHXhyR6W2allPuhKtzV5ILQRqeOdefF0qYtERReLUBDg==,
-            }
-        engines: { node: ">=12" }
-
-    d3-scale@4.0.3:
-        resolution:
-            {
-                integrity: sha512-66cWobCNzcMvlfoaDHCxuIv9TBUWG1BLOWdv9kHHFuCr1JdqAWPvTmsaEYDD5NRMyWZ5+7u0GqiCDfMXMqh3hg==,
-            }
-        engines: { node: ">=12" }
-
-    d3-selection@3.0.1:
-        resolution:
-            {
-                integrity: sha512-ODSf35vqCrlCfp7hrm0eZjvOosSXSYLjqvIlhMBV9q9VOx7EBJG6pc+uXBswEZNJgCGJ+qnKYcWutbZDIxe/Xg==,
-            }
-        engines: { node: ">=12" }
-
-    d3-time-format@4.1.1:
-        resolution:
-            {
-                integrity: sha512-22XaqjyCjpqgda20erhsOjGmC3vvYwTNYniKAd45W5UWLDF43moeOuV9qYpRqobIlsnK0UhnKZjUUJm3VgORUA==,
-            }
-        engines: { node: ">=12" }
-
-    d3-time@3.1.1:
-        resolution:
-            {
-                integrity: sha512-Ze7rjrhMzdeulh0/hjcfFj7XLAHOfowtEMfsoG6DU866HPynQNW7Wfen6hzXcqKTv8XzxvF6Hzr5XD6bMHr2ug==,
-            }
-        engines: { node: ">=12" }
-
     d3-timer@3.0.2:
         resolution:
             {
                 integrity: sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A==,
-            }
-        engines: { node: ">=12" }
-
-    data-bind-mapper@1.0.4:
-        resolution:
-            {
-                integrity: sha512-7+UCuefBGZd7s85NTMFbSxYktl6yY3O64JL0xeKOm7g9QU/EvH3LukbD746nXorwXNIkmZvFmKjXBfnOWqT2uA==,
             }
         engines: { node: ">=12" }
 
@@ -1487,12 +1390,6 @@ packages:
         resolution:
             {
                 integrity: sha512-+17vil3EVQRzvtDJSFuTWEb8XJRvXqAiV3qZyQWD398QeXUa6CxsUyMdD1fxzEhUrd4FojitFz7lhIHBTlV4fw==,
-            }
-
-    dompurify@3.5.2:
-        resolution:
-            {
-                integrity: sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==,
             }
 
     dunder-proto@1.0.1:
@@ -1745,13 +1642,6 @@ packages:
                 integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==,
             }
 
-    float-tooltip@1.8.1:
-        resolution:
-            {
-                integrity: sha512-22kaJTMB6YVKUKzbyzTI2v23RTI3sE3bkRRidUbmQZbcotnUuWLDTOs8l6STfvjJtDkEtfRs9IMMELnfXMORsA==,
-            }
-        engines: { node: ">=12" }
-
     follow-redirects@1.16.0:
         resolution:
             {
@@ -1900,13 +1790,6 @@ packages:
             }
         engines: { node: ">=0.8.19" }
 
-    index-array-by@1.4.2:
-        resolution:
-            {
-                integrity: sha512-SP23P27OUKzXWEC/TOyWlwLviofQkCSCKONnc62eItjp69yCZZPqDQtr3Pw5gJDnPeUMqExmKydNZaJO0FU9pw==,
-            }
-        engines: { node: ">=12" }
-
     inherits@2.0.4:
         resolution:
             {
@@ -1918,13 +1801,6 @@ packages:
             {
                 integrity: sha512-Nb2ctOyNR8DqQoR0OwRG95uNWIC0C1lCgf5Naz5H6Ji72KZ8OcFZLz2P5sNgwlyoJ8Yif11oMuYs5pBQa86csA==,
             }
-
-    internmap@2.0.3:
-        resolution:
-            {
-                integrity: sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==,
-            }
-        engines: { node: ">=12" }
 
     is-core-module@2.16.2:
         resolution:
@@ -2007,13 +1883,6 @@ packages:
             {
                 integrity: sha512-xXDvecyTpGLrqFrvkrUSoxxfJI5AH7U8zxxtVclpsUtMCq4JQ290LY8AW5c7Ggnr/Y/oK+bQMbqK2qmtk3pN4g==,
             }
-
-    kapsule@1.16.3:
-        resolution:
-            {
-                integrity: sha512-4+5mNNf4vZDSwPhKprKwz3330iisPrb08JyMgbsdFrimBCKNHecua/WBwvVg3n7vwx0C1ARjfhwIpbrbd9n5wg==,
-            }
-        engines: { node: ">=12" }
 
     keyv@4.5.4:
         resolution:
@@ -2287,12 +2156,6 @@ packages:
             }
         engines: { node: ">=10" }
 
-    lodash-es@4.18.1:
-        resolution:
-            {
-                integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==,
-            }
-
     lz-string@1.5.0:
         resolution:
             {
@@ -2394,36 +2257,6 @@ packages:
                 integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==,
             }
 
-    ngraph.events@1.4.0:
-        resolution:
-            {
-                integrity: sha512-NeDGI4DSyjBNBRtA86222JoYietsmCXbs8CEB0dZ51Xeh4lhVl1y3wpWLumczvnha8sFQIW4E0vvVWwgmX2mGw==,
-            }
-
-    ngraph.forcelayout@4.0.0:
-        resolution:
-            {
-                integrity: sha512-p6hBA/F+K412zbBBx1pvAHhydH11jhjT7IPI850PTNFbCKy7FpOny2Rk6PihSjt+91w5TFvgqpets0lOZONexg==,
-            }
-
-    ngraph.graph@20.1.2:
-        resolution:
-            {
-                integrity: sha512-W/G3GBR3Y5UxMLHTUCPP9v+pbtpzwuAEIqP5oZV+9IwgxAIEZwh+Foc60iPc1idlnK7Zxu0p3puxAyNmDvBd0Q==,
-            }
-
-    ngraph.merge@1.0.0:
-        resolution:
-            {
-                integrity: sha512-5J8YjGITUJeapsomtTALYsw7rFveYkM+lBj3QiYZ79EymQcuri65Nw3knQtFxQBU1r5iOaVRXrSwMENUPK62Vg==,
-            }
-
-    ngraph.random@1.2.0:
-        resolution:
-            {
-                integrity: sha512-4EUeAGbB2HWX9njd6bP6tciN6ByJfoaAvmVL9QTaZSeXrW46eNGA9GajiXiPBbvFqxUWFkEbyo6x5qsACUuVfA==,
-            }
-
     obug@2.1.4:
         resolution:
             {
@@ -2497,13 +2330,6 @@ packages:
             }
         engines: { node: ">=12" }
 
-    polished@4.3.1:
-        resolution:
-            {
-                integrity: sha512-OBatVyC/N7SCW/FaDHrSd+vn0o5cS855TOmYi4OkdWUMSJCET/xip//ch8xGUvtr3i44X9LVyWwQlRMTN3pwSA==,
-            }
-        engines: { node: ">=10" }
-
     postcss-load-config@3.1.4:
         resolution:
             {
@@ -2550,17 +2376,6 @@ packages:
                 integrity: sha512-u82N74LFzG8ca+dD8puPnplTXoGH4fTPpVGuIbt36G3qvNlkvfD0lEAZSxaly3KX8TS/L1A1gsCEmvKmBcVbkQ==,
             }
         engines: { node: ^10 || ^12 || >=14 }
-
-    preact@11.3.0:
-        resolution:
-            {
-                integrity: sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==,
-            }
-        peerDependencies:
-            preact-render-to-string: ">=6.7.0"
-        peerDependenciesMeta:
-            preact-render-to-string:
-                optional: true
 
     prelude-ls@1.2.1:
         resolution:
@@ -2805,34 +2620,10 @@ packages:
             }
         engines: { node: ">=6" }
 
-    three-forcegraph@1.44.5:
-        resolution:
-            {
-                integrity: sha512-5F8lZojFz6dGj4MToe/kPzoU+Rnhtkf2XfR57i9Ps3hshXBgn3xv20IOQj8QkBpJbp7vZTTU1FHWnT8bw7u6OQ==,
-            }
-        engines: { node: ">=12" }
-        peerDependencies:
-            three: ">=0.118.3"
-
-    three-render-objects@1.46.1:
-        resolution:
-            {
-                integrity: sha512-uVp9/JwHkPcyckk79nRFdleKytv0aNjHz7xzJePMdRH2+arpgOlfdn0C7Xlo8LlRBvzGrYrPLjh3XIy4ShKmOg==,
-            }
-        engines: { node: ">=12" }
-        peerDependencies:
-            three: ">=0.179"
-
     three@0.185.1:
         resolution:
             {
                 integrity: sha512-5aojFCXKwnjBRZvUnt3WFfEcvUJgkN5LlijRFN95hMy8WVkG4I0QNcJE+OuWvuJ0bOdStrbfXn0pkd6/QyiAlg==,
-            }
-
-    tinycolor2@1.6.0:
-        resolution:
-            {
-                integrity: sha512-XPaBkWQJdsf3pLKJV9p4qN/S+fm2Oj8AIPo1BTUhg5oxkvm9+SVEGFdhyOz7tTdUTfvxMiAs4sp6/eZO2Ew+pw==,
             }
 
     tinyglobby@0.2.17:
@@ -3017,18 +2808,6 @@ packages:
             }
 
 snapshots:
-    3d-force-graph@1.81.5:
-        dependencies:
-            accessor-fn: 1.5.3
-            kapsule: 1.16.3
-            three: 0.185.1
-            three-forcegraph: 1.44.5(three@0.185.1)
-            three-render-objects: 1.46.1(three@0.185.1)
-        transitivePeerDependencies:
-            - preact-render-to-string
-
-    "@babel/runtime@7.29.20": {}
-
     "@dimforge/rapier3d-compat@0.12.0": {}
 
     "@eslint-community/eslint-utils@4.10.1(eslint@10.9.1(jiti@2.7.0))":
@@ -3463,8 +3242,6 @@ snapshots:
 
     "@tweenjs/tween.js@23.1.3": {}
 
-    "@tweenjs/tween.js@25.0.0": {}
-
     "@types/cookie@0.6.0": {}
 
     "@types/esrecurse@4.3.1": {}
@@ -3585,8 +3362,6 @@ snapshots:
             "@typescript-eslint/types": 8.68.0
             eslint-visitor-keys: 5.0.1
 
-    accessor-fn@1.5.3: {}
-
     acorn-jsx@5.3.2(acorn@8.18.0):
         dependencies:
             acorn: 8.18.0
@@ -3678,13 +3453,7 @@ snapshots:
 
     cytoscape@3.34.1: {}
 
-    d3-array@3.2.5:
-        dependencies:
-            internmap: 2.0.3
-
     d3-binarytree@1.0.4: {}
-
-    d3-color@3.1.1: {}
 
     d3-dispatch@3.0.2: {}
 
@@ -3696,45 +3465,11 @@ snapshots:
             d3-quadtree: 3.0.2
             d3-timer: 3.0.2
 
-    d3-format@3.1.3: {}
-
-    d3-interpolate@3.0.2:
-        dependencies:
-            d3-color: 3.1.1
-
     d3-octree@1.1.2: {}
 
     d3-quadtree@3.0.2: {}
 
-    d3-scale-chromatic@3.1.1:
-        dependencies:
-            d3-color: 3.1.1
-            d3-interpolate: 3.0.2
-            d3-scale: 4.0.3
-
-    d3-scale@4.0.3:
-        dependencies:
-            d3-array: 3.2.5
-            d3-format: 3.1.3
-            d3-interpolate: 3.0.2
-            d3-time: 3.1.1
-            d3-time-format: 4.1.1
-
-    d3-selection@3.0.1: {}
-
-    d3-time-format@4.1.1:
-        dependencies:
-            d3-time: 3.1.1
-
-    d3-time@3.1.1:
-        dependencies:
-            d3-array: 3.2.5
-
     d3-timer@3.0.2: {}
-
-    data-bind-mapper@1.0.4:
-        dependencies:
-            accessor-fn: 1.5.3
 
     debug@4.4.3:
         dependencies:
@@ -3751,10 +3486,6 @@ snapshots:
     detect-libc@2.1.2: {}
 
     devalue@5.9.1: {}
-
-    dompurify@3.5.2:
-        optionalDependencies:
-            "@types/trusted-types": 2.0.7
 
     dunder-proto@1.0.1:
         dependencies:
@@ -3923,15 +3654,6 @@ snapshots:
 
     flatted@3.4.4: {}
 
-    float-tooltip@1.8.1:
-        dependencies:
-            d3-selection: 3.0.1
-            dompurify: 3.5.2
-            kapsule: 1.16.3
-            preact: 11.3.0
-        transitivePeerDependencies:
-            - preact-render-to-string
-
     follow-redirects@1.16.0(debug@4.4.3):
         optionalDependencies:
             debug: 4.4.3
@@ -4008,13 +3730,9 @@ snapshots:
 
     imurmurhash@0.1.4: {}
 
-    index-array-by@1.4.2: {}
-
     inherits@2.0.4: {}
 
     inline-style-parser@0.2.7: {}
-
-    internmap@2.0.3: {}
 
     is-core-module@2.16.2:
         dependencies:
@@ -4054,10 +3772,6 @@ snapshots:
             pako: 1.0.11
             readable-stream: 2.3.8
             setimmediate: 1.0.5
-
-    kapsule@1.16.3:
-        dependencies:
-            lodash-es: 4.18.1
 
     keyv@4.5.4:
         dependencies:
@@ -4182,8 +3896,6 @@ snapshots:
         dependencies:
             p-locate: 5.0.0
 
-    lodash-es@4.18.1: {}
-
     lz-string@1.5.0: {}
 
     magic-string@0.30.21:
@@ -4222,22 +3934,6 @@ snapshots:
 
     natural-compare@1.4.0: {}
 
-    ngraph.events@1.4.0: {}
-
-    ngraph.forcelayout@4.0.0:
-        dependencies:
-            ngraph.events: 1.4.0
-            ngraph.merge: 1.0.0
-            ngraph.random: 1.2.0
-
-    ngraph.graph@20.1.2:
-        dependencies:
-            ngraph.events: 1.4.0
-
-    ngraph.merge@1.0.0: {}
-
-    ngraph.random@1.2.0: {}
-
     obug@2.1.4: {}
 
     ogl@1.0.11: {}
@@ -4271,10 +3967,6 @@ snapshots:
 
     picomatch@4.0.7: {}
 
-    polished@4.3.1:
-        dependencies:
-            "@babel/runtime": 7.29.20
-
     postcss-load-config@3.1.4(postcss@8.5.26):
         dependencies:
             lilconfig: 2.1.0
@@ -4300,8 +3992,6 @@ snapshots:
             nanoid: 3.3.18
             picocolors: 1.1.1
             source-map-js: 1.2.1
-
-    preact@11.3.0: {}
 
     prelude-ls@1.2.1: {}
 
@@ -4498,35 +4188,7 @@ snapshots:
 
     tapable@2.3.3: {}
 
-    three-forcegraph@1.44.5(three@0.185.1):
-        dependencies:
-            accessor-fn: 1.5.3
-            d3-array: 3.2.5
-            d3-force-3d: 3.0.9
-            d3-scale: 4.0.3
-            d3-scale-chromatic: 3.1.1
-            data-bind-mapper: 1.0.4
-            index-array-by: 1.4.2
-            kapsule: 1.16.3
-            ngraph.forcelayout: 4.0.0
-            ngraph.graph: 20.1.2
-            three: 0.185.1
-            tinycolor2: 1.6.0
-
-    three-render-objects@1.46.1(three@0.185.1):
-        dependencies:
-            "@tweenjs/tween.js": 25.0.0
-            accessor-fn: 1.5.3
-            float-tooltip: 1.8.1
-            kapsule: 1.16.3
-            polished: 4.3.1
-            three: 0.185.1
-        transitivePeerDependencies:
-            - preact-render-to-string
-
     three@0.185.1: {}
-
-    tinycolor2@1.6.0: {}
 
     tinyglobby@0.2.17:
         dependencies:
