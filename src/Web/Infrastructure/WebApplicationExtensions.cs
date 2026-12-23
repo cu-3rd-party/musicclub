@@ -1,4 +1,5 @@
 using CuMusicClub.Web.Endpoints.v1.Auth;
+using CuMusicClub.Web.Endpoints.v1.Avatars;
 using CuMusicClub.Web.Endpoints.v1.Calendar;
 using CuMusicClub.Web.Endpoints.v1.Data;
 using CuMusicClub.Web.Endpoints.v1.Recap;
@@ -29,6 +30,10 @@ public static class WebApplicationExtensions
         Users.Map(v1
             .MapGroup("/users")
             .WithTags("Users"));
+
+        Avatars.Map(v1
+            .MapGroup("/avatars")
+            .WithTags("Avatars"));
 
         Calendar.Map(v1
             .MapGroup("/calendar")

@@ -3,6 +3,8 @@ import type {SimulationLinkDatum, SimulationNodeDatum} from "d3-force-3d";
 import * as THREE from "three";
 import {OrbitControls} from "three/examples/jsm/controls/OrbitControls.js";
 
+import {api} from "$lib/api/client";
+
 import {
     applyPlan,
     chooseLevel,
@@ -228,6 +230,15 @@ export async function createPeopleScene(
         uCell: {value: 1 / ATLAS_GRID},
         uPixels: {value: 500},
     };
+
+    /** Сколько аватарок качаем одновременно: 80 запросов в один залп — лишние соединения на телефоне. */
+    const ATLAS_PARALLEL = 4;
+
+    /**
+     * Лица по `id@cell`: пересборка уровня (buildScene зовётся заново под новый план)
+     * не должна качать те же аватарки второй раз.
+     */
+    const avatarImages = new Map<string, CanvasImageSource>();
 
     // --- цикл рендера ---
 
@@ -878,28 +889,63 @@ export async function createPeopleScene(
         texture.needsUpdate = true;
 
         // Аватарки грузим только когда URL реально есть: пустой AvatarUrl — сразу буква,
-        // без 404-запросов. Ошибку не ретраим — остаётся заглушка.
+        // без запросов. Сама картинка идёт через наш /api/v1/avatars/{id}: t.me отдаёт
+        // 302 без Access-Control-Allow-Origin, и в CORS-режиме браузер до CDN не доходит.
+        const tasks: Array<() => Promise<void>> = [];
         nodes.forEach((node, index) => {
             if (!node.avatarUrl || index >= ATLAS_PLACEHOLDER_CELL) return;
-            const image = new Image();
-            image.crossOrigin = "anonymous";
-            image.decoding = "async";
-            image.onload = () => {
-                if (destroyed) return;
-                paintImage(context, index, cell, image);
-                texture.needsUpdate = true;
-                schedule();
-            };
-            image.onerror = () => {
-                if (destroyed) return;
-                paintPlaceholder(context, index, cell);
-                texture.needsUpdate = true;
-                schedule();
-            };
-            image.src = node.avatarUrl;
+            tasks.push(() => paintCellFromProxy(context, texture, cell, node.id, index));
         });
+        void drain(tasks);
 
         return {texture};
+    }
+
+    async function paintCellFromProxy(
+        context: CanvasRenderingContext2D,
+        texture: THREE.CanvasTexture,
+        cell: number,
+        id: string,
+        index: number,
+    ): Promise<void> {
+        const key = `${id}@${cell}`;
+        let image = avatarImages.get(key);
+
+        if (!image) {
+            const loaded = await loadAvatar(id, cell);
+            // Нет картинки (404, битая ссылка, нет прав) — в ячейке уже нарисована буква
+            if (!loaded) return;
+            avatarImages.set(key, loaded);
+            image = loaded;
+        }
+
+        // Сцена пересобралась или умерла: текстура уже не на экране и её не жалко
+        if (destroyed || atlas !== texture) return;
+
+        paintImage(context, index, cell, image);
+        texture.needsUpdate = true;
+        schedule();
+    }
+
+    /** Аватарка через прокси: same-origin и с той же авторизацией, что у остальных запросов. */
+    async function loadAvatar(id: string, cell: number): Promise<CanvasImageSource | null> {
+        try {
+            const response = await api.get(`/api/v1/avatars/${id}`, {
+                params: {w: cell, h: cell, fit: "cover"},
+                responseType: "blob",
+            });
+            const blob = response.data as Blob;
+            return blob && blob.size > 0 ? await createImageBitmap(blob) : null;
+        } catch {
+            // 404 (аватарки нет) и сетевые ошибки — просто буква в кружке, без повторов
+            return null;
+        }
+    }
+
+    async function drain(tasks: Array<() => Promise<void>>): Promise<void> {
+        for (let at = 0; at < tasks.length; at += ATLAS_PARALLEL) {
+            await Promise.all(tasks.slice(at, at + ATLAS_PARALLEL).map((task) => task()));
+        }
     }
 
     function cellOrigin(cell: number): {x: number; y: number} {
@@ -950,7 +996,7 @@ export async function createPeopleScene(
         strokeRing(context, cell, size);
     }
 
-    function paintImage(context: CanvasRenderingContext2D, cell: number, size: number, image: HTMLImageElement): void {
+    function paintImage(context: CanvasRenderingContext2D, cell: number, size: number, image: CanvasImageSource): void {
         const origin = cellOrigin(cell);
         clipCircle(context, cell, size);
         context.clearRect(origin.x, origin.y, size, size);

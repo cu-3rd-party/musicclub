@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using CuMusicClub.Application.Services.Auth;
+using CuMusicClub.Application.Services.Avatars;
 using CuMusicClub.Application.Services.Calendar;
 using CuMusicClub.Application.Services.DataEntry;
 using CuMusicClub.Application.Services.Images;
@@ -12,6 +13,7 @@ using CuMusicClub.Application.Services.Telegram;
 using CuMusicClub.Application.Services.User;
 using FluentValidation;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -31,6 +33,21 @@ public static class DependencyInjection
         builder.Services.AddScoped<IDataEntryService, DataEntryService>();
         // Singleton: кэш превью живёт всё время жизни приложения
         builder.Services.AddSingleton<IImageResizeService, ImageResizeService>();
+
+        // Аватарки из Telegram: 5 с на весь путь (302 → CDN) и без авто-редиректа —
+        // каждый хоп проверяем по allowlist сами, иначе 302 выводит прокси за него.
+        builder.Services
+            .AddHttpClient(AvatarProxyService.HttpClientName, client =>
+                client.Timeout = TimeSpan.FromSeconds(5))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+            });
+        builder.Services.AddSingleton<IAvatarProxyService>(sp => new AvatarProxyService(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(AvatarProxyService.HttpClientName),
+            sp.GetRequiredService<IImageResizeService>(),
+            sp.GetRequiredService<ILogger<AvatarProxyService>>()));
         builder.Services.AddScoped<IRoadieService, RoadieService>();
         builder.Services.AddScoped<ICalendarService, CalendarService>();
         builder.Services.AddScoped<ICalendarSyncService, CalendarSyncService>();

@@ -1,15 +1,11 @@
 using CuMusicClub.Application.Services.Images;
 using CuMusicClub.Domain.Abstractions;
+using CuMusicClub.Web.Infrastructure;
 
 namespace CuMusicClub.Web.Endpoints.v1.Data;
 
 public static partial class Data
 {
-    /// <summary>
-    /// URL параметризован размером/кропом/форматом и адресуется хешем содержимого — можно кэшировать навсегда.
-    /// </summary>
-    private const string ImmutableCacheControl = "public, max-age=31536000, immutable";
-
     private static async Task<IResult> Get(IDataEntryRepository dataEntries,
         IImageResizeService imageResizeService,
         HttpContext httpContext,
@@ -44,12 +40,10 @@ public static partial class Data
         var hashHex = Convert.ToHexString(metadata.Hash).ToLowerInvariant();
         var etag = options.BuildETag(hashHex, format);
 
-        var response = httpContext.Response;
-        response.Headers.ETag = etag;
-        response.Headers.CacheControl = ImmutableCacheControl;
-        response.Headers.Vary = "Accept";
+        // URL параметризован размером/кропом/форматом и адресуется хешем содержимого — кэшируем навсегда
+        CachedImageResponse.Apply(httpContext.Response, etag);
 
-        if (IsNotModified(httpContext.Request.Headers.IfNoneMatch.ToString(), etag))
+        if (CachedImageResponse.IsNotModified(httpContext.Request.Headers.IfNoneMatch.ToString(), etag))
             return TypedResults.StatusCode(StatusCodes.Status304NotModified);
 
         var resized = await imageResizeService.GetAsync(hashHex,
@@ -79,22 +73,4 @@ public static partial class Data
         contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) &&
         // SVG растеризатор не трогает — такой файл отдаётся как есть
         !contentType.Contains("svg", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsNotModified(string? ifNoneMatch, string etag)
-    {
-        if (string.IsNullOrWhiteSpace(ifNoneMatch)) return false;
-        if (ifNoneMatch.Trim() == "*") return true;
-
-        foreach (var candidate in ifNoneMatch.Split(','))
-        {
-            var value = candidate.Trim();
-
-            // Слабые валидаторы сравниваем по значению: превью детерминированно, кодировка одна и та же
-            if (value.StartsWith("W/", StringComparison.OrdinalIgnoreCase)) value = value[2..];
-
-            if (string.Equals(value, etag, StringComparison.Ordinal)) return true;
-        }
-
-        return false;
-    }
 }
