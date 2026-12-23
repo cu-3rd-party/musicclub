@@ -48,6 +48,8 @@
       # nuget.org is unreachable via the default bridge on some networks (black-holed IPs);
       # building on the host network matches local dotnet restore behavior
       network: host
+      # Chromium в образ не входит (WITH_BROWSER=false). Нужен вход в Яндекс по логину/паролю —
+      # раскомментируйте: args: { WITH_BROWSER: "true" }
     restart: unless-stopped
     env_file:
       - .env

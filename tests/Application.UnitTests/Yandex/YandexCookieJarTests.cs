@@ -14,8 +14,9 @@ public class YandexCookieJarTests
     [Test]
     public void ParseSetCookie_ReadsAttributes()
     {
+        // Дата в будущем с запасом: раньше здесь стояло 2026-12-23, и тест начал падать в тот же день
         var cookie = YandexCookieJar.ParseSetCookie(
-            "Session_id=abc; Domain=.yandex.ru; Path=/; Expires=Wed, 23 Dec 2026 10:00:00 GMT; Secure; HttpOnly",
+            "Session_id=abc; Domain=.yandex.ru; Path=/; Expires=Tue, 01 Jan 2030 10:00:00 GMT; Secure; HttpOnly",
             Passport);
 
         cookie.ShouldNotBeNull();
@@ -24,7 +25,7 @@ public class YandexCookieJarTests
         cookie.Domain.ShouldBe(".yandex.ru");
         cookie.Path.ShouldBe("/");
         cookie.Secure.ShouldBeTrue();
-        cookie.Expires.ShouldBe(new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc));
+        cookie.Expires.ShouldBe(new DateTime(2030, 1, 1, 10, 0, 0, DateTimeKind.Utc));
         cookie.Expired.ShouldBeFalse();
     }
 

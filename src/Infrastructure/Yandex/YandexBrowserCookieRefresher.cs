@@ -11,6 +11,12 @@ namespace CuMusicClub.Infrastructure.Yandex;
 /// </summary>
 public interface IYandexBrowserCookieRefresher
 {
+    /// <summary>
+    ///     Есть ли в образе драйвер Playwright и бинарники Chromium. false — браузерный вход недоступен
+    ///     (прод-образ собирается без Chromium), и <see cref="RefreshCookiesAsync" /> вернёт false с предупреждением.
+    /// </summary>
+    bool IsAvailable { get; }
+
     /// <param name="headless">Если true — браузер запускается без GUI.</param>
     /// <param name="forceLogin">Если true — принудительно показывает окно логина.</param>
     /// <param name="ct">Токен отмены.</param>
@@ -22,6 +28,8 @@ public interface IYandexBrowserCookieRefresher
 ///     Реализация браузерного обновления cookies через Playwright.
 ///     Держит persistent-профиль Chromium; если сессия протухла — пробует войти по логину/паролю
 ///     из <see cref="YandexWebCalendarOptions" />.
+///     Chromium в прод-образ не ставится (см. <c>docker/backend/Dockerfile</c>, <c>WITH_BROWSER</c>), поэтому
+///     отсутствие браузера — штатная ситуация: сервис предупреждает в лог и отказывается, а не падает.
 /// </summary>
 public class YandexBrowserCookieRefresher(
     IOptions<YandexWebCalendarOptions> options,
@@ -31,10 +39,44 @@ public class YandexBrowserCookieRefresher(
     private const string PassportHost = "passport.yandex.ru";
     private static readonly TimeSpan LoginWaitTimeout = TimeSpan.FromMinutes(3);
 
+    /// <summary>Драйвер Playwright кладёт node и cli.js сюда (см. Microsoft.Playwright: Driver).</summary>
+    private static readonly string DriverDir = Path.Combine(AppContext.BaseDirectory, ".playwright");
+
     private readonly YandexWebCalendarOptions _options = options.Value;
+
+    public bool IsAvailable
+    {
+        get { return MissingParts() is null; }
+    }
 
     public async Task<bool> RefreshCookiesAsync(bool headless = true, bool forceLogin = false,
         CancellationToken ct = default)
+    {
+        // Браузера может не быть: прод-образ без Chromium (WITH_BROWSER=false) — это норма,
+        // а не повод бросать исключение на старте приложения.
+        if (MissingParts() is { } missing)
+        {
+            logger.LogWarning(
+                "🖥️ Браузерный вход в Яндекс недоступен: {Missing}. Cookies продлеваются по HTTP (паспорт " +
+                "/auth/update); если нужен именно вход — соберите образ с --build-arg WITH_BROWSER=true " +
+                "или положите свежие cookies в {CookiePath}",
+                missing, Path.GetFullPath(_options.CookiePath));
+            return false;
+        }
+
+        try
+        {
+            return await RefreshWithBrowserAsync(headless, forceLogin, ct);
+        }
+        catch (PlaywrightException ex)
+        {
+            // Драйвер есть, но Chromium не запустился (нет системных библиотек, битый профиль)
+            logger.LogWarning(ex, "🖥️ Playwright не смог запустить Chromium: {Message}", ex.Message);
+            return false;
+        }
+    }
+
+    private async Task<bool> RefreshWithBrowserAsync(bool headless, bool forceLogin, CancellationToken ct)
     {
         logger.LogInformation("🔄 Запуск обновления cookies Яндекс через браузер (headless={Headless}, forceLogin={ForceLogin})",
             headless, forceLogin);
@@ -212,6 +254,37 @@ public class YandexBrowserCookieRefresher(
     private static bool IsOnPassport(IPage page)
     {
         return page.Url.Contains(PassportHost);
+    }
+
+    /// <summary>
+    ///     Чего не хватает для запуска браузера: null — всё на месте, иначе короткое описание.
+    ///     Проверка локальная (файлы/каталоги), сеть и запуск процесса не нужны.
+    /// </summary>
+    private static string? MissingParts()
+    {
+        var cli = Path.Combine(DriverDir, "package", "cli.js");
+        if (!File.Exists(cli))
+            return $"нет драйвера Playwright ({DriverDir})";
+
+        var browsersDir = BrowsersPath();
+        if (browsersDir is null)
+            return "не задан PLAYWRIGHT_BROWSERS_PATH и неизвестен домашний каталог";
+
+        if (!Directory.Exists(browsersDir) || !Directory.EnumerateDirectories(browsersDir, "chromium-*").Any())
+            return $"нет бинарников Chromium ({browsersDir})";
+
+        return null;
+    }
+
+    /// <summary>Каталог браузеров так же, как его ищет Playwright: переменная окружения либо ~/.cache/ms-playwright.</summary>
+    private static string? BrowsersPath()
+    {
+        var fromEnv = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
+        if (!string.IsNullOrWhiteSpace(fromEnv) && fromEnv != "0")
+            return fromEnv;
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return string.IsNullOrEmpty(home) ? null : Path.Combine(home, ".cache", "ms-playwright");
     }
 
     /// <summary>

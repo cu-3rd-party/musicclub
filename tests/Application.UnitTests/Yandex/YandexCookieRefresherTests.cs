@@ -44,9 +44,10 @@ public class YandexCookieRefresherTests
 
     private (YandexCookieRefresher Refresher, Mock<IYandexBrowserCookieRefresher> Browser) Create(
         StubHttpMessageHandler handler, YandexCookieRefreshMode mode = YandexCookieRefreshMode.Http,
-        string? cookie = null)
+        string? cookie = null, bool browserAvailable = true)
     {
         var browser = new Mock<IYandexBrowserCookieRefresher>();
+        browser.SetupGet(b => b.IsAvailable).Returns(browserAvailable);
         browser
             .Setup(b => b.RefreshCookiesAsync(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -199,6 +200,23 @@ public class YandexCookieRefresherTests
         browser.Verify(
             b => b.RefreshCookiesAsync(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Test]
+    public async Task RefreshAsync_DeadSessionWithFallback_NoBrowserInImage_ReturnsFalseWithoutBrowserCall()
+    {
+        SeedCookieFile();
+        var (refresher, browser) = Create(
+            new StubHttpMessageHandler(_ => YandexHttpResponse.Html(YandexHttpResponse.PassportLoginPage)),
+            YandexCookieRefreshMode.HttpWithBrowserFallback, browserAvailable: false);
+
+        var result = await refresher.RefreshCookiesAsync();
+
+        // Образ без Chromium: сессию не восстановить, но и падать не за что
+        result.ShouldBeFalse();
+        browser.Verify(
+            b => b.RefreshCookiesAsync(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Test]

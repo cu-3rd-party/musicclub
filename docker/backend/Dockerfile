@@ -1,5 +1,12 @@
 # syntax=docker/dockerfile:1.7
 
+# Chromium нужен только опциональному браузерному входу в Яндекс (Playwright-фолбэк: логин/пароль,
+# когда паспортная сессия умерла). Продление cookies идёт по HTTP (passport /auth/update), поэтому
+# по умолчанию образ собирается БЕЗ браузера:
+#   docker build -f docker/backend/Dockerfile .                                # без Chromium
+#   docker build -f docker/backend/Dockerfile --build-arg WITH_BROWSER=true .   # с Chromium
+ARG WITH_BROWSER=false
+
 # Build stage
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -31,21 +38,44 @@ COPY src/ src/
 # Layer 4: Build and publish
 # OpenApiGenerateDocuments=false: document generation runs the whole app (including DB init),
 # which must not happen during an image build; docs are served live via MapOpenApi at runtime
+# --runtime linux-x64: без RID publish кладёт native-ассеты всех платформ (win/osx/arm/musl) —
+# ~460 МБ вместо ~12 МБ (SkiaSharp, SQLite, шрифты и прочее)
 WORKDIR /src/src/Web
 RUN --mount=type=cache,id=nuget-build,target=/root/.nuget/packages \
-    dotnet publish Web.csproj -c Release -o /app/publish /p:UseAppHost=false /p:PublishRunWebpack=false /p:OpenApiGenerateDocuments=false
+    dotnet publish Web.csproj -c Release -o /app/publish \
+        --runtime linux-x64 --self-contained false \
+        /p:UseAppHost=false /p:PublishRunWebpack=false /p:OpenApiGenerateDocuments=false
 
-# Layer 5: Download Chromium for Playwright (in build stage)
-# Only the browser binaries are copied to runtime; its system libraries are installed there
-WORKDIR /app/publish
+# Драйвер Playwright (node + cli.js, ~130 МБ) публикуется всегда, но в рантайм попадает только
+# в браузерной сборке: уносим его из /app/publish, чтобы COPY приложения не тащил драйвер за собой
+RUN mv /app/publish/.playwright /app/playwright-driver
+
+# --- Переключатель браузера ----------------------------------------------------------------
+# Chromium для браузерной сборки: скачиваем в build-стадии и оставляем рядом с драйвером.
+# Имена стадий browser-true / browser-false — чтобы их выбирал WITH_BROWSER как есть.
+FROM build AS browser-true
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN ./.playwright/node/linux-x64/node ./.playwright/package/cli.js install chromium
+RUN /app/playwright-driver/node/linux-x64/node /app/playwright-driver/package/cli.js install chromium \
+    && mv /app/playwright-driver /app/browser
+
+# Заглушка для обычной сборки: пустые каталоги вместо драйвера и Chromium
+FROM build AS browser-false
+RUN mkdir -p /app/browser /ms-playwright
+
+# Какой из двух вариантов попадёт в рантайм — решает WITH_BROWSER
+FROM browser-${WITH_BROWSER} AS browser
 
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+ARG WITH_BROWSER
 
-# Install system dependencies for Chromium to run and health check
+# Set environment variables before copying (so they're cached)
+ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_ENVIRONMENT=Production
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+# Базовые зависимости: wget — healthcheck, krb5 — Npgsql (GSSAPI)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         wget \
@@ -53,20 +83,20 @@ RUN apt-get update \
         libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 
-# Set environment variables before copying (so they're cached)
-ENV ASPNETCORE_URLS=http://+:8080
-ENV ASPNETCORE_ENVIRONMENT=Production
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# Драйвер Playwright (в обычной сборке — пустой каталог) и бинарники Chromium.
+# Копируются отдельным слоем до кода, чтобы установка системных библиотек Chromium
+# не пересобиралась на каждый коммит приложения
+COPY --from=browser /app/browser ./.playwright
+COPY --from=browser /ms-playwright /ms-playwright
 
-# Install Chromium's shared libraries (libglib, libnss, ...) via the bundled Playwright CLI;
-# copied separately so this layer stays cached across app code changes
-COPY --from=build /app/publish/.playwright ./.playwright
-RUN ./.playwright/node/linux-x64/node ./.playwright/package/cli.js install-deps chromium \
+# Системные библиотеки Chromium (libglib, libnss, ...) — только в браузерной сборке
+RUN if [ "$WITH_BROWSER" = "true" ]; then \
+        ./.playwright/node/linux-x64/node ./.playwright/package/cli.js install-deps chromium; \
+    fi \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy published application and Chromium (both from build stage cache)
+# Copy published application
 COPY --from=build /app/publish .
-COPY --from=build /ms-playwright /ms-playwright
 
 # Prepare directories for Yandex browser data (mounted as volume)
 RUN mkdir -p /app/data/yandex

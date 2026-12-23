@@ -1,9 +1,11 @@
 # Git and local tooling
 .git/
 .github/
+.forgejo/
 .idea/
 .vs/
 .vscode/
+.run/
 
 # Build outputs
 **/bin/
@@ -11,12 +13,21 @@
 **/Debug/
 **/Release/
 artifacts/
+**/TestResults/
+*.trx
 
 # Frontend local outputs and dependencies
 **/node_modules/
 src/Web/ClientApp/.svelte-kit/
 src/Web/ClientApp/build/
 src/Web/ClientApp/dist/
+
+# Docs, tests and deploy helpers — в образ не нужны, только раздувают контекст сборки
+docs/
+traefik/
+scripts/
+tests/
+*.md
 
 # Logs and local files
 *.log

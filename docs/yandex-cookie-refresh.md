@@ -203,6 +203,13 @@ https://passport.yandex.ru/auth/update?retpath=<url-encoded целевой URL>
 Если нужен полностью официальный путь — способ 3 (device flow + `refresh_token`), но это новый клиент
 (`cloud-api.yandex.net`) и регистрация OAuth-приложения, то есть не «минимальная правка».
 
+## Браузер в образе
+
+Раз продление идёт по HTTP, Chromium из прод-образа убран: `docker/backend/Dockerfile` по умолчанию собирается
+без него (`WITH_BROWSER=false`), а Playwright-путь при отсутствии браузера пишет предупреждение и отказывается
+работать. Когда нужен вход по логину/паролю — образ собирается одной командой с `--build-arg WITH_BROWSER=true`
+(см. README, раздел «Docker-образы»).
+
 ## Почта: почему `abook-contacts` не работает (проверено 2026-12-23, живой прод-аккаунт)
 
 Подсказки логинов по e-mail (`YandexEmailSearchService` → модель `abook-contacts` в

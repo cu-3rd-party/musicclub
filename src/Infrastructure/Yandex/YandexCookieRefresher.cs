@@ -72,9 +72,19 @@ public sealed partial class YandexCookieRefresher(
                 return true;
 
             case YandexCookieRefreshOutcome.SessionExpired
-                when _options.RefreshMode == YandexCookieRefreshMode.HttpWithBrowserFallback:
+                when _options.RefreshMode == YandexCookieRefreshMode.HttpWithBrowserFallback
+                     && browser.IsAvailable:
                 logger.LogWarning("🔑 Сессия Яндекса умерла — пробуем войти через браузер (фолбэк)");
                 return await browser.RefreshCookiesAsync(headless, ct: ct);
+
+            case YandexCookieRefreshOutcome.SessionExpired
+                when _options.RefreshMode == YandexCookieRefreshMode.HttpWithBrowserFallback:
+                // Образ без Chromium: браузерного фолбэка нет, и это штатно — говорим прямо, что делать
+                logger.LogError(
+                    "❌ Сессия Яндекса умерла, а браузерного входа в этом образе нет (сборка без Chromium). " +
+                    "Положите свежие cookies в {CookiePath}, либо соберите образ с --build-arg WITH_BROWSER=true",
+                    Path.GetFullPath(_options.CookiePath));
+                return false;
 
             case YandexCookieRefreshOutcome.SessionExpired:
                 logger.LogError(
