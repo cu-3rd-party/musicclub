@@ -38,6 +38,13 @@ public sealed class YandexMailClient(
                 logger.LogWarning("♻️ Яндекс.Почта отклонила {Model}: {Reason}. Обновляем сессию...", model, ex.Message);
                 await session.RefreshAsync(ct: ct);
             }
+            catch (YandexCKeyUnavailableException ex) when (attempt == 0)
+            {
+                // ckey почты не нашёлся — это не «сессия протухла»: браузер не поднимаем,
+                // просто перечитываем cookies из файла и пробуем ещё раз
+                logger.LogWarning("📮 Почта не отдала ckey: {Reason}. Перечитываем cookies без браузера...", ex.Message);
+                session.Invalidate();
+            }
             catch (YandexMayaException ex) when (attempt == 0)
             {
                 // Как reload_session() в yandex_api.py: любая ошибка модели лечится перечитыванием ckey

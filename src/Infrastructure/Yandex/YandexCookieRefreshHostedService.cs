@@ -5,8 +5,8 @@ using Microsoft.Extensions.Options;
 namespace CuMusicClub.Infrastructure.Yandex;
 
 /// <summary>
-///     Периодически прогоняет Playwright по calendar.yandex.ru, чтобы Яндекс продлевал Session_id,
-///     а cookie-файл всегда был свежим — без ручного копирования cookies из браузера.
+///     Периодически продлевает cookies Яндекс.Календаря (по умолчанию одним запросом к паспорту, без браузера),
+///     чтобы cookie-файл всегда был свежим — без ручного копирования cookies из браузера.
 /// </summary>
 public sealed class YandexCookieRefreshHostedService(
     IYandexWebSession session,

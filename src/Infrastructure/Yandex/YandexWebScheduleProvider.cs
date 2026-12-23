@@ -19,7 +19,7 @@ public sealed class YandexWebScheduleProvider(IYandexMayaClient maya, IYandexWeb
         DateTimeOffset to,
         CancellationToken ct = default)
     {
-        // Интеграция не настроена — не дёргаем Яндекс (и Playwright) на каждый запрос страницы
+        // Интеграция не настроена — не дёргаем Яндекс (и продление cookies) на каждый запрос страницы
         if (!session.IsConfigured)
             return [];
 

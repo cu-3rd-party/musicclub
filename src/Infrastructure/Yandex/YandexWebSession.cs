@@ -10,13 +10,13 @@ namespace CuMusicClub.Infrastructure.Yandex;
 public sealed record YandexWebAuthState(string CookieHeader, string Uid, string CKey);
 
 /// <summary>
-///     Держит cookies/ckey для веб-API Яндекс.Календаря и обновляет их через Playwright, когда они протухают.
+///     Держит cookies/ckey для веб-API Яндекс.Календаря и продлевает их через паспорт, когда они протухают.
 ///     Аналог reload_session() / _get_calendar_ckey() из musicscheduler/yandex_api.py, только с реальным перелогином.
 /// </summary>
 public interface IYandexWebSession
 {
     /// <summary>
-    ///     Есть ли чем авторизоваться: файл cookies, cookies в конфиге или логин/пароль для Playwright.
+    ///     Есть ли чем авторизоваться: файл cookies, cookies в конфиге или логин/пароль для браузерного фолбэка.
     /// </summary>
     bool IsConfigured { get; }
 
@@ -28,7 +28,8 @@ public interface IYandexWebSession
     Task<string> GetMailCKeyAsync(CancellationToken ct = default);
 
     /// <summary>
-    ///     Сбрасывает кеш и прогоняет Playwright. Без <paramref name="force" /> не чаще, чем раз в MinRefreshInterval.
+    ///     Сбрасывает кеш и продлевает сессию (по умолчанию одним HTTP-запросом к паспорту, без браузера).
+    ///     Без <paramref name="force" /> не чаще, чем раз в MinRefreshInterval.
     /// </summary>
     Task<bool> RefreshAsync(bool force = false, CancellationToken ct = default);
 
@@ -45,6 +46,8 @@ public sealed partial class YandexWebSession(
     ILogger<YandexWebSession> logger) : IYandexWebSession, IDisposable
 {
     public const string HttpClientName = "yandex-web";
+
+    private const int MaxCKeyRedirects = 5;
 
     private readonly YandexWebCalendarOptions _options = options.Value;
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -163,21 +166,42 @@ public sealed partial class YandexWebSession(
     private async Task<string> FetchCKeyAsync(string url, string cookieHeader, string service, CancellationToken ct)
     {
         var client = httpClientFactory.CreateClient(HttpClientName);
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
-        request.Headers.Accept.ParseAdd("text/html");
+        var uri = new Uri(url);
 
-        using var response = await client.SendAsync(request, ct);
-        var location = response.Headers.Location?.ToString() ?? string.Empty;
-        if (location.Contains("passport.yandex", StringComparison.OrdinalIgnoreCase))
-            throw new YandexWebAuthException($"Cookies протухли: страница {service} редиректит на passport");
+        // mail.yandex.ru отдаёт 301, а обработчик не ходит по редиректам сам: идём вручную,
+        // иначе ckey не находится и каждая ошибка тянула за собой запуск браузера
+        for (var hop = 0; hop <= MaxCKeyRedirects; hop++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+            request.Headers.Accept.ParseAdd("text/html");
 
-        var html = await response.Content.ReadAsStringAsync(ct);
-        var match = CKeyRegex().Match(html);
-        if (!match.Success)
-            throw new YandexWebAuthException($"Не удалось найти ckey на странице {service} (HTTP {(int)response.StatusCode})");
+            using var response = await client.SendAsync(request, ct);
+            var location = response.Headers.Location;
+            if ((int)response.StatusCode is >= 300 and < 400 && location != null)
+            {
+                uri = new Uri(uri, location);
+                if (IsPassport(uri))
+                    throw new YandexWebAuthException($"Cookies протухли: страница {service} редиректит на passport");
+                continue;
+            }
 
-        return match.Groups[1].Value;
+            var html = await response.Content.ReadAsStringAsync(ct);
+            var match = CKeyRegex().Match(html);
+            if (!match.Success)
+                throw new YandexCKeyUnavailableException(
+                    $"Не удалось найти ckey на странице {service} (HTTP {(int)response.StatusCode}, {uri.Host}{uri.AbsolutePath})");
+
+            return match.Groups[1].Value;
+        }
+
+        throw new YandexCKeyUnavailableException(
+            $"Слишком много редиректов на странице {service} (больше {MaxCKeyRedirects}): {uri.Host}{uri.AbsolutePath}");
+    }
+
+    private static bool IsPassport(Uri uri)
+    {
+        return uri.Host.Contains("passport.yandex", StringComparison.OrdinalIgnoreCase);
     }
 
     private void SeedCookieFileIfMissing()
@@ -212,3 +236,9 @@ public sealed partial class YandexWebSession(
 ///     Сессия Яндекса недействительна (нет cookies / протухли / нет ckey).
 /// </summary>
 public class YandexWebAuthException(string message) : Exception(message);
+
+/// <summary>
+///     Страница сервиса не отдала ckey (например, mail.yandex.ru сменил вёрстку). Это не «сессия протухла»:
+///     браузер поднимать не нужно, достаточно перечитать cookies из файла.
+/// </summary>
+public class YandexCKeyUnavailableException(string message) : Exception(message);

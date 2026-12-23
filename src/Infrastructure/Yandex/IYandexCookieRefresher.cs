@@ -1,7 +1,7 @@
 namespace CuMusicClub.Infrastructure.Yandex;
 
 /// <summary>
-///     Сервис для обновления cookies Яндекс.Календаря через Playwright.
+///     Сервис продления cookies Яндекс.Календаря: по умолчанию одним запросом к паспорту, без браузера.
 ///     Перенос функционала из cookie_refresher.py.
 /// </summary>
 public interface IYandexCookieRefresher

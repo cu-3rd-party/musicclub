@@ -18,7 +18,28 @@ public enum YandexCalendarProvider
 }
 
 /// <summary>
-///     Опции интеграции с Яндекс.Календарём через веб-API (cookies + Playwright).
+///     Чем продлевать cookies Яндекс.Календаря.
+/// </summary>
+public enum YandexCookieRefreshMode
+{
+    /// <summary>
+    ///     Только HTTP: GET passport.yandex.ru/auth/update. Умирает сессия — пишем об этом в лог, браузер не поднимаем.
+    /// </summary>
+    Http,
+
+    /// <summary>
+    ///     HTTP, а если паспортная сессия умерла — Playwright для входа по логину/паролю (фолбэк).
+    /// </summary>
+    HttpWithBrowserFallback,
+
+    /// <summary>
+    ///     Только Playwright (прежнее поведение). Не продлевает Session_id — оставлено для отладки.
+    /// </summary>
+    Browser
+}
+
+/// <summary>
+///     Опции интеграции с Яндекс.Календарём через веб-API (cookies + паспорт; браузер — фолбэк).
 /// </summary>
 public class YandexWebCalendarOptions
 {
@@ -28,6 +49,12 @@ public class YandexWebCalendarOptions
     ///     Какую реализацию <c>ICalDavOperations</c> регистрировать.
     /// </summary>
     public YandexCalendarProvider Provider { get; set; } = YandexCalendarProvider.Web;
+
+    /// <summary>
+    ///     Как продлевать cookies: <c>Http</c> (по умолчанию, без браузера), <c>HttpWithBrowserFallback</c>
+    ///     (браузер только когда сессия умерла и нужен вход) или <c>Browser</c>.
+    /// </summary>
+    public YandexCookieRefreshMode RefreshMode { get; set; } = YandexCookieRefreshMode.Http;
 
     /// <summary>
     ///     Писать ли бронирования бота в календарь. false — бронирования только в боте
@@ -90,9 +117,10 @@ public class YandexWebCalendarOptions
     public bool AllowInteractiveLogin { get; set; }
 
     /// <summary>
-    ///     Как часто фоново прогонять Playwright, чтобы Яндекс ротировал Session_id. 0 — отключить.
+    ///     Как часто фоново продлевать cookies. HTTP-запрос к паспорту дешёвый и безопасный
+    ///     (при живой сессии это no-op), поэтому 3 часа, а не 6. 0 — отключить.
     /// </summary>
-    public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromHours(6);
+    public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromHours(3);
 
     /// <summary>
     ///     Минимальный интервал между обновлениями cookies, вызванными ошибками API (защита от шторма).

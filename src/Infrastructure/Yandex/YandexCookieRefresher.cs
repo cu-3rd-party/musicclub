@@ -1,226 +1,256 @@
+using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.Playwright;
 
 namespace CuMusicClub.Infrastructure.Yandex;
 
+/// <summary>Чем закончилась попытка продлить сессию по HTTP.</summary>
+public enum YandexCookieRefreshOutcome
+{
+    /// <summary>Сессия жива (Session_id при необходимости перевыпущен), календарь отдал ckey.</summary>
+    Refreshed,
+
+    /// <summary>Cookies сохранены, но проверка календаря не прошла (сеть/вёрстка).</summary>
+    RefreshedUnverified,
+
+    /// <summary>Сессии нет (нечем авторизоваться) или цепочка паспорта закончилась логином: нужен вход.</summary>
+    SessionExpired,
+
+    /// <summary>Не удалось выполнить запрос (сеть или ошибка паспорта).</summary>
+    Failed
+}
+
 /// <summary>
-///     Реализация сервиса обновления cookies Яндекс.Календаря через Playwright.
-///     Держит persistent-профиль Chromium: пока профиль жив, Яндекс сам продлевает Session_id при заходе на календарь.
-///     Если сессия всё же протухла — пробует войти по логину/паролю из <see cref="YandexWebCalendarOptions" />.
+///     Продление cookies Яндекс.Календаря без браузера: один GET на <c>passport.yandex.ru/auth/update</c>
+///     с cookie-контейнером. Паспорт при живой серверной сессии выдаёт новый <c>Session_id</c> и полный набор
+///     cookies — без пароля, капчи и Playwright (см. <c>docs/yandex-cookie-refresh.md</c>).
+///     Playwright остался только фолбэком на случай «сессия умерла — нужен вход»
+///     (<see cref="YandexCookieRefreshMode.HttpWithBrowserFallback" />).
 /// </summary>
-public class YandexCookieRefresher(
+public sealed partial class YandexCookieRefresher(
+    IHttpClientFactory httpClientFactory,
     IOptions<YandexWebCalendarOptions> options,
+    IYandexBrowserCookieRefresher browser,
     ILogger<YandexCookieRefresher> logger) : IYandexCookieRefresher
 {
-    private const string TargetUrl = "https://calendar.yandex.ru/";
-    private const string PassportHost = "passport.yandex.ru";
-    private static readonly TimeSpan LoginWaitTimeout = TimeSpan.FromMinutes(3);
+    /// <summary>Имя HttpClient. Обработчик не должен сам ходить по редиректам и хранить cookies.</summary>
+    public const string HttpClientName = "yandex-passport";
+
+    /// <summary>Молчаливый апдейт паспорта: продлевает сессию и перевыпускает Session_id.</summary>
+    public const string PassportUpdateUrl =
+        "https://passport.yandex.ru/auth/update?retpath=https%3A%2F%2Fcalendar.yandex.ru%2F";
+
+    /// <summary>Проверка результата: страница календаря должна отдать ckey.</summary>
+    public const string CalendarUrl = "https://calendar.yandex.ru/";
+
+    private const string UserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+    private const int MaxRedirects = 6;
 
     private readonly YandexWebCalendarOptions _options = options.Value;
 
     public async Task<bool> RefreshCookiesAsync(bool headless = true, bool forceLogin = false,
         CancellationToken ct = default)
     {
-        logger.LogInformation("🔄 Запуск обновления cookies Яндекс... (headless={Headless}, forceLogin={ForceLogin})",
-            headless, forceLogin);
-
-        var absProfileDir = Path.GetFullPath(_options.ProfileDir);
-        var absCookiePath = Path.GetFullPath(_options.CookiePath);
-        Directory.CreateDirectory(absProfileDir);
-        Directory.CreateDirectory(Path.GetDirectoryName(absCookiePath)!);
-
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchPersistentContextAsync(absProfileDir,
-            new BrowserTypeLaunchPersistentContextOptions
-            {
-                Headless = headless,
-                Args = ["--disable-blink-features=AutomationControlled", "--no-sandbox", "--disable-dev-shm-usage"],
-                ViewportSize = new ViewportSize { Width = 1280, Height = 800 },
-                Locale = "ru-RU",
-                TimezoneId = _options.TimeZone
-            });
-
-        try
+        // Явный запрос входа — это работа для браузера, HTTP-продление тут ни при чём
+        if (forceLogin)
         {
-            var page = browser.Pages.FirstOrDefault() ?? await browser.NewPageAsync();
-
-            // Подкладываем cookies из файла: так можно «засеять» профиль строкой из DevTools
-            if (File.Exists(absCookiePath))
-                try
-                {
-                    var oldCookieStr = await File.ReadAllTextAsync(absCookiePath, ct);
-                    await browser.AddCookiesAsync(ParseCookieString(oldCookieStr));
-                    logger.LogDebug("📥 Загружены существующие cookies");
-                }
-                catch (Exception ex)
-                {
-                    logger.LogWarning(ex, "⚠️ Не удалось прочитать старый {CookiePath}", absCookiePath);
-                }
-
-            logger.LogInformation("🌐 Переход на {TargetUrl}...", TargetUrl);
-            await page.GotoAsync(TargetUrl,
-                new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 45000 });
-            await page.WaitForTimeoutAsync(3000);
-
-            if (IsOnPassport(page) || forceLogin)
-            {
-                logger.LogWarning("🔑 Требуется авторизация в Яндекс.");
-
-                var loggedIn = await TryAutoLoginAsync(page, ct);
-                if (!loggedIn)
-                {
-                    if (headless && _options.AllowInteractiveLogin)
-                    {
-                        logger.LogInformation("💡 Открываем окно браузера для ручного входа...");
-                        await browser.CloseAsync();
-                        return await RefreshCookiesAsync(false, true, ct);
-                    }
-
-                    if (!headless)
-                        loggedIn = await WaitForManualLoginAsync(page, ct);
-                }
-
-                if (!loggedIn)
-                {
-                    logger.LogError(
-                        "❌ Не удалось авторизоваться в Яндекс. Задайте YandexCalendar__Login/Password, " +
-                        "свежие cookies в {CookiePath} или войдите вручную (AllowInteractiveLogin=true локально)",
-                        absCookiePath);
-                    return false;
-                }
-            }
-
-            var yandexCookies = (await browser.CookiesAsync())
-                .Where(c => c.Domain.Contains("yandex"))
-                .ToList();
-
-            var sessionId = yandexCookies.FirstOrDefault(c => c.Name == "Session_id")?.Value;
-            var sessionId2 = yandexCookies.FirstOrDefault(c => c.Name == "sessionid2")?.Value;
-
-            if (string.IsNullOrEmpty(sessionId) && string.IsNullOrEmpty(sessionId2))
-            {
-                logger.LogError("❌ Не удалось получить Session_id из cookies. Возможно, сессия неактивна.");
-                return false;
-            }
-
-            // Одинаковые имена на разных поддоменах схлопываем: берём cookie с самым «общим» доменом
-            var cookiePairs = yandexCookies
-                .GroupBy(c => c.Name)
-                .Select(g => g.OrderBy(c => c.Domain.Length).First())
-                .Select(c => $"{c.Name}={c.Value}");
-            var newCookieStr = string.Join("; ", cookiePairs);
-
-            // Пишем атомарно, чтобы читатели не увидели полуфайл
-            var tmpPath = absCookiePath + ".tmp";
-            await File.WriteAllTextAsync(tmpPath, newCookieStr + Environment.NewLine, ct);
-            File.Move(tmpPath, absCookiePath, true);
-
-            var yandexLogin = yandexCookies.FirstOrDefault(c => c.Name == "yandex_login")?.Value ?? "н/д";
-            logger.LogInformation(
-                "✅ Файл {CookiePath} успешно обновлен! (Получено {Count} cookies, логин: {Login})",
-                absCookiePath, yandexCookies.Count, yandexLogin);
-
-            return true;
+            logger.LogInformation("🔑 forceLogin: открываем браузер для входа (режим {Mode})", _options.RefreshMode);
+            return await browser.RefreshCookiesAsync(headless, true, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+
+        if (_options.RefreshMode == YandexCookieRefreshMode.Browser)
+            return await browser.RefreshCookiesAsync(headless, ct: ct);
+
+        var outcome = await TryRefreshViaHttpAsync(ct);
+
+        switch (outcome)
         {
-            logger.LogError(ex, "❌ Ошибка при обновлении cookies через Playwright: {Message}", ex.Message);
-            return false;
-        }
-    }
-
-    /// <summary>
-    ///     Автологин на passport.yandex.ru: логин → «Войти» → пароль → «Войти».
-    ///     Не пройдёт, если Яндекс попросит капчу/SMS/push — тогда нужен ручной вход.
-    /// </summary>
-    private async Task<bool> TryAutoLoginAsync(IPage page, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(_options.Login) || string.IsNullOrWhiteSpace(_options.Password))
-            return false;
-
-        logger.LogInformation("🤖 Пробуем автоматический вход как {Login}...", _options.Login);
-
-        try
-        {
-            if (!IsOnPassport(page))
-                await page.GotoAsync($"https://{PassportHost}/auth?retpath={Uri.EscapeDataString(TargetUrl)}",
-                    new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 45000 });
-
-            var loginInput = page.Locator("input[name='login']");
-            if (await loginInput.IsVisibleAsync())
-            {
-                await loginInput.FillAsync(_options.Login);
-                await page.Locator("button[type='submit']").First.ClickAsync();
-            }
-
-            var passwordInput = page.Locator("input[name='passwd']");
-            await passwordInput.WaitForAsync(new LocatorWaitForOptions { Timeout = 20000 });
-            await passwordInput.FillAsync(_options.Password);
-            await page.Locator("button[type='submit']").First.ClickAsync();
-
-            await page.WaitForURLAsync(url => url.Contains("calendar.yandex.ru") && !url.Contains(PassportHost),
-                new PageWaitForURLOptions { Timeout = 30000 });
-            await page.WaitForTimeoutAsync(3000);
-
-            logger.LogInformation("✅ Автоматический вход выполнен");
-            return true;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex,
-                "⚠️ Автоматический вход не удался (капча / подтверждение / смена вёрстки). Текущий URL: {Url}",
-                page.Url);
-            return false;
-        }
-    }
-
-    private async Task<bool> WaitForManualLoginAsync(IPage page, CancellationToken ct)
-    {
-        logger.LogInformation("⏳ Пожалуйста, авторизуйтесь в открывшемся окне браузера...");
-
-        var deadline = DateTime.UtcNow + LoginWaitTimeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(5000, ct);
-
-            if (!IsOnPassport(page) && page.Url.Contains("calendar.yandex.ru"))
-            {
-                logger.LogInformation("✅ Авторизация успешно выполнена!");
-                await page.WaitForTimeoutAsync(3000);
+            case YandexCookieRefreshOutcome.Refreshed:
+            case YandexCookieRefreshOutcome.RefreshedUnverified:
                 return true;
-            }
+
+            case YandexCookieRefreshOutcome.SessionExpired
+                when _options.RefreshMode == YandexCookieRefreshMode.HttpWithBrowserFallback:
+                logger.LogWarning("🔑 Сессия Яндекса умерла — пробуем войти через браузер (фолбэк)");
+                return await browser.RefreshCookiesAsync(headless, ct: ct);
+
+            case YandexCookieRefreshOutcome.SessionExpired:
+                logger.LogError(
+                    "❌ Сессии Яндекса нет или она умерла: продлить её без входа нельзя. " +
+                    "Нужны свежие cookies в {CookiePath} или вход через браузер " +
+                    "(YandexCalendar__RefreshMode=HttpWithBrowserFallback + логин/пароль)",
+                    Path.GetFullPath(_options.CookiePath));
+                return false;
+
+            default:
+                return false;
         }
-
-        return false;
-    }
-
-    private static bool IsOnPassport(IPage page)
-    {
-        return page.Url.Contains(PassportHost);
     }
 
     /// <summary>
-    ///     Парсит строку cookies в формат Playwright.
+    ///     HTTP-продление: GET паспорта по всем хопам редиректа с cookie-контейнером, сохранение файла,
+    ///     проверка календарём. Сеть наружу только здесь — юнит-тесты подменяют HttpClient.
     /// </summary>
-    private static List<Cookie> ParseCookieString(string cookieStr)
+    public async Task<YandexCookieRefreshOutcome> TryRefreshViaHttpAsync(CancellationToken ct = default)
     {
-        var cookies = new List<Cookie>();
-
-        foreach (var item in cookieStr.Split(';'))
+        var cookiePath = Path.GetFullPath(_options.CookiePath);
+        if (!File.Exists(cookiePath) && string.IsNullOrWhiteSpace(_options.Cookie))
         {
-            var parts = item.Split('=', 2);
-            if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[0])) continue;
-
-            cookies.Add(new Cookie
-            {
-                Name = parts[0].Trim(),
-                Value = parts[1].Trim(),
-                Domain = ".yandex.ru",
-                Path = "/"
-            });
+            logger.LogError("❌ Нет cookie-файла {CookiePath} и пустой YandexCalendar__Cookie — авторизоваться нечем",
+                cookiePath);
+            return YandexCookieRefreshOutcome.SessionExpired;
         }
 
-        return cookies;
+        var jar = YandexCookieJar.FromCookieFile(
+            File.Exists(cookiePath) ? await File.ReadAllTextAsync(cookiePath, ct) : _options.Cookie);
+
+        if (!jar.HasCookie("Session_id"))
+            logger.LogWarning("⚠️ В cookies нет Session_id: апдейт паспорта может не сработать");
+
+        var client = httpClientFactory.CreateClient(HttpClientName);
+
+        // Хопы: паспорт отвечает 302 на цель и раздаёт Set-Cookie по дороге
+        using var update = await SendAsync(client, jar, new Uri(PassportUpdateUrl), ct);
+        if (update == null)
+            return YandexCookieRefreshOutcome.Failed;
+
+        // Признак «сессия умерла» — цепочка закончилась страницей логина на паспорте:
+        // 200 без редиректа на целевой сервис. Прочие ответы паспорта — сбой, но не смерть сессии
+        if (IsPassport(update.FinalUri))
+            return update.Message.StatusCode == HttpStatusCode.OK
+                ? YandexCookieRefreshOutcome.SessionExpired
+                : YandexCookieRefreshOutcome.Failed;
+
+        if ((int)update.Message.StatusCode is < 200 or >= 300)
+            return YandexCookieRefreshOutcome.Failed;
+
+        var rotated = update.SetCookies.Any(pair =>
+            (pair.Key is "Session_id" or "sessionid2") && pair.Value.Length > 0);
+        var cookies = jar.GetCookies();
+        await SaveCookieFileAsync(jar, cookiePath, ct);
+
+        logger.LogInformation(
+            "✅ Паспорт ответил (HTTP {Status}, {Hops} запросов): Session_id {Rotation}, cookies: {Count}, логин: {Login}",
+            (int)update.Message.StatusCode, update.Hops, rotated ? "обновлён" : "не менялся (сессия жива)",
+            cookies.Count, jar.GetValue("yandex_login") ?? "н/д");
+
+        // Приёмка: календарь должен открыться и отдать ckey
+        using var calendar = await SendAsync(client, jar, new Uri(CalendarUrl), ct);
+        if (calendar == null)
+            return YandexCookieRefreshOutcome.RefreshedUnverified;
+
+        var html = await calendar.Message.Content.ReadAsStringAsync(ct);
+        var onPassport = IsPassport(calendar.FinalUri);
+        if (calendar.Message.StatusCode == HttpStatusCode.OK && !onPassport && CKeyRegex().IsMatch(html))
+        {
+            logger.LogInformation("✅ Сессия Яндекса рабочая: календарь отдал ckey (HTTP 200)");
+            return YandexCookieRefreshOutcome.Refreshed;
+        }
+
+        logger.LogWarning(
+            "⚠️ Cookies продлены, но проверка календаря не прошла: HTTP {Status}, редирект на паспорт: {OnPassport}, ckey: {HasCKey}",
+            (int)calendar.Message.StatusCode, onPassport, CKeyRegex().IsMatch(html));
+        return YandexCookieRefreshOutcome.RefreshedUnverified;
+    }
+
+    /// <summary>
+    ///     GET с ручным проходом по редиректам: на каждом хопе cookie-заголовок собирается из контейнера,
+    ///     а <c>Set-Cookie</c> ответа в него добавляется. Так цепочка паспорта не рвётся
+    ///     (автоматический редирект с фиксированным заголовком cookies теряет).
+    /// </summary>
+    private async Task<HopResult?> SendAsync(HttpClient client, YandexCookieJar jar, Uri uri,
+        CancellationToken ct)
+    {
+        var current = uri;
+        var setCookies = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        for (var hop = 1; hop <= MaxRedirects + 1; hop++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            var cookieHeader = jar.GetCookieHeader(current);
+            if (cookieHeader.Length > 0)
+                request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml");
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await client.SendAsync(request, ct);
+            }
+            catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException)
+                                       && !ct.IsCancellationRequested)
+            {
+                logger.LogWarning("🌐 {Host}: запрос не выполнен: {Reason}", current.Host, ex.Message);
+                return null;
+            }
+
+            var headers = response.Headers.TryGetValues("Set-Cookie", out var values) ? values.ToArray() : [];
+            var applied = jar.ApplySetCookies(current, headers);
+            foreach (var header in headers)
+            {
+                var cookie = YandexCookieJar.ParseSetCookie(header, current);
+                if (cookie is { Expired: false } && cookie.Value.Length > 0)
+                    setCookies[cookie.Name] = cookie.Value;
+            }
+
+            logger.LogDebug("🌐 {Url} → HTTP {Status} (cookies: {Applied})", current,
+                (int)response.StatusCode, applied);
+
+            var location = response.Headers.Location;
+            if ((int)response.StatusCode is >= 300 and < 400 && location != null)
+            {
+                current = new Uri(current, location);
+                response.Dispose();
+                continue;
+            }
+
+            return new HopResult(response, current, hop, setCookies);
+        }
+
+        logger.LogWarning("🌐 {Url}: больше {Max} редиректов — цепочка оборвана", uri, MaxRedirects);
+        return null;
+    }
+
+    private static bool IsPassport(Uri uri)
+    {
+        return uri.Host.Contains("passport.yandex", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Атомарная запись, чтобы читатели не увидели полуфайл.</summary>
+    private static async Task SaveCookieFileAsync(YandexCookieJar jar, string cookiePath, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(cookiePath)!);
+        var tmpPath = cookiePath + ".tmp";
+        await File.WriteAllTextAsync(tmpPath, jar.ToCookieFile() + Environment.NewLine, ct);
+        File.Move(tmpPath, cookiePath, true);
+    }
+
+    [GeneratedRegex("\"ckey\"\\s*:\\s*\"([^\"]+)\"")]
+    private static partial Regex CKeyRegex();
+
+    /// <summary>Ответ последнего хопа цепочки редиректов.</summary>
+    private sealed class HopResult(
+        HttpResponseMessage message,
+        Uri finalUri,
+        int hops,
+        IReadOnlyDictionary<string, string> setCookies) : IDisposable
+    {
+        public HttpResponseMessage Message { get; } = message;
+
+        public Uri FinalUri { get; } = finalUri;
+
+        /// <summary>Сколько HTTP-запросов потребовалось (включая редиректы).</summary>
+        public int Hops { get; } = hops;
+
+        /// <summary>Непустые cookies, которые паспорт выдал на любом хопе (имя → значение).</summary>
+        public IReadOnlyDictionary<string, string> SetCookies { get; } = setCookies;
+
+        public void Dispose()
+        {
+            Message.Dispose();
+        }
     }
 }

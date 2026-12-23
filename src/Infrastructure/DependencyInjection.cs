@@ -140,8 +140,19 @@ public static class DependencyInjection
         // ВАЖНО: inner — конкретный тип (не IRoomScheduleProvider), иначе цикл в DI-резолве.
         builder.Services.AddScoped<IRoomScheduleProvider, BusySlotSyncingRoomScheduleProvider>();
 
-        // Playwright для обновления cookies Яндекс.Календаря
+        // Продление cookies: по умолчанию HTTP (passport /auth/update), Playwright — только фолбэк для входа
+        builder.Services.AddSingleton<IYandexBrowserCookieRefresher, YandexBrowserCookieRefresher>();
         builder.Services.AddSingleton<IYandexCookieRefresher, YandexCookieRefresher>();
+        builder.Services
+            .AddHttpClient(YandexCookieRefresher.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(30);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            })
+            // Редиректы проходим сами (Set-Cookie на каждом хопе), cookies — в своём контейнере
+            .ConfigurePrimaryHttpMessageHandler(sp => YandexConnectRetry.CreateHandler(
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(YandexConnectRetry))));
 
         if (yandexOptions.Provider == YandexCalendarProvider.CalDav)
         {
@@ -155,7 +166,7 @@ public static class DependencyInjection
             return;
         }
 
-        // Веб-API calendar.yandex.ru от имени пользователя (cookies), cookies обновляет Playwright
+        // Веб-API calendar.yandex.ru от имени пользователя (cookies); cookies продлевает паспорт по HTTP
         builder.Services
             .AddHttpClient(YandexWebSession.HttpClientName, client =>
             {
