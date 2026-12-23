@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.Logging;
 
 namespace CuMusicClub.Application.UnitTests.Yandex;
 
@@ -43,6 +44,14 @@ internal static class YandexHttpResponse
     public const string CalendarPageWithCKey = "<html><script>window.__DATA={\"ckey\":\"ck-123\"}</script></html>";
     public const string PassportLoginPage = "<html><form action=\"/auth\"><input name=\"login\"></form></html>";
 
+    public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        return WithCookies(new HttpResponseMessage(status)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        });
+    }
+
     public static HttpResponseMessage Html(string html, HttpStatusCode status = HttpStatusCode.OK)
     {
         return WithCookies(new HttpResponseMessage(status)
@@ -65,4 +74,33 @@ internal static class YandexHttpResponse
 
         return response;
     }
+}
+
+/// <summary>Запись в лог, которую тест может проверить: уровень, текст, исключение.</summary>
+internal sealed record LogEntry(LogLevel Level, string Message, Exception? Exception);
+
+/// <summary>Логгер, который запоминает всё вместо вывода.</summary>
+internal sealed class RecordingLogger<T> : ILogger<T>
+{
+    public List<LogEntry> Entries { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+        Entries.Add(new LogEntry(logLevel, formatter(state, exception), exception));
+    }
+}
+
+/// <summary>Время, которое тест двигает руками — чтобы проверить паузу предохранителя без ожидания часа.</summary>
+internal sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    private DateTimeOffset _now = now;
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public void Advance(TimeSpan by) => _now += by;
 }

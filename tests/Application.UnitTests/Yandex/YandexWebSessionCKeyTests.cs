@@ -107,11 +107,15 @@ public class YandexWebSessionCKeyTests
                 : YandexHttpResponse.Html("<html>страница без ckey</html>"));
 
         var session = Create(handler);
+        var circuit = new YandexMailApiCircuit(NullLogger<YandexMailApiCircuit>.Instance);
         var client = new YandexMailClient(
-            new StubHttpClientFactory(handler), session, NullLogger<YandexMailClient>.Instance);
+            new StubHttpClientFactory(handler), session, circuit, NullLogger<YandexMailClient>.Instance);
 
-        await Should.ThrowAsync<YandexCKeyUnavailableException>(() =>
-            client.CallAsync("abook-contacts", new { q = "Иванов" }));
+        // Не ошибка наружу и не цикл: пустой ответ, предохранитель закрывает почту на час
+        var result = await client.CallAsync("abook-contacts", new { q = "Иванов" });
+
+        result.ValueKind.ShouldBe(System.Text.Json.JsonValueKind.Undefined);
+        circuit.IsOpen.ShouldBeTrue();
 
         // Главное: неудача с ckey почты больше не тянет за собой Playwright
         _refresher.Verify(

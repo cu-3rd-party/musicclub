@@ -29,6 +29,8 @@ public class YandexEmailBackfillServiceTests
         _unitOfWork = new Mock<IUnitOfWork>();
         _added = null;
 
+        _search.SetupGet(s => s.IsAvailable).Returns(true);
+
         _guesses
             .Setup(g => g.AddAsync(It.IsAny<YandexLoginGuess>(), It.IsAny<CancellationToken>()))
             .Callback<YandexLoginGuess, CancellationToken>((g, _) => _added = g)
@@ -179,5 +181,26 @@ public class YandexEmailBackfillServiceTests
 
         result.Errors.ShouldBe(3);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    [Test]
+    public async Task BackfillAllUsersAsync_WhenMailUnavailable_StopsRoundWithoutMarkingNotFound()
+    {
+        var users = Enumerable.Range(0, 5).Select(i => User($"User {i}")).ToList();
+        _guesses
+            .Setup(g => g.GetUsersToGuessAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(users);
+
+        // Почта не отдаёт адресную книгу: предохранитель закрыт ещё до раунда
+        _search.SetupGet(s => s.IsAvailable).Returns(false);
+
+        var result = await _service.BackfillAllUsersAsync();
+
+        result.NotFound.ShouldBe(0, "недоступный API не должен превращаться в «логин не найден»");
+        result.Errors.ShouldBe(0);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _search.Verify(
+            s => s.SearchEmailByNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }
