@@ -1,23 +1,25 @@
 name: CI/CD
 
-# Forgejo Actions (git.cu3rd.ru, раннеры организации cu3rd).
+# Forgejo Actions (git.cu3rd.ru, раннер cu3rd с меткой musicclub-ci).
 # pull_request: тесты.
-# push в master: тесты, образы, деплой на dev.
+# push в master: тесты, сборка изменившихся образов, доставка на dev.
 # Prod — вручную: Actions → CI/CD → Run workflow (ветка master) с галочкой deploy_prod;
-# прогон собирает и выкатывает текущий master сначала на dev, затем на prod.
-# Деплой = смена тега образа в pxc1984/homelab (apps/musicclub-<env>-{backend,frontend}/values.yaml),
-# дальше Argo CD выкатывает сам. Конфигурация и секреты окружений живут там же (Sealed Secrets).
+# прогон доставляет на dev, затем на prod тот же коммит.
+#
+# Деплой = доставка в self-service (cu3rd/self-service, проект projects/musicclub.yaml):
+# PR бота доставки с новым тегом образа, дальше Argo CD выкатывает сам.
+# Окружения живут в cu3rd-musicclub-{dev,prod}; переменные и секреты приложения
+# берутся из Actions этого репо (variables: ASPNETCORE_*/DEV_*/PROD_*, secrets: DEV_*/PROD_*)
+# по маппингам из projects/musicclub.yaml.
 #
 # Образы — в реестре Forgejo: git.cu3rd.ru/cu3rd/musicclub-{backend,frontend}:<sha>.
 # Пушит служебный пользователь cu3rd-ci: переменная организации REGISTRY_USER, секрет организации REGISTRY_TOKEN.
-# Секрет репозитория HOMELAB_DEPLOY_KEY — deploy key с записью в pxc1984/homelab
-# (один на dev и prod: окружений с отдельными секретами в Forgejo Actions нет).
 
 on:
   pull_request:
-    branches: [ master ]
+    branches: [master]
   push:
-    branches: [ master ]
+    branches: [master]
   workflow_dispatch:
     inputs:
       deploy_prod:
@@ -25,7 +27,7 @@ on:
         type: boolean
         default: false
 
-# PR: новый пуш отменяет старый прогон. master: у каждого прогона своя группа, деплой не обрывается.
+# PR: новый пуш отменяет старый прогон. master: у каждого прогона своя группа, доставка не обрывается.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -34,6 +36,30 @@ env:
   REGISTRY: git.cu3rd.ru
 
 jobs:
+  changes:
+    name: Detect changed containers
+    runs-on: musicclub-ci
+    container:
+      image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
+    outputs:
+      # Каждый компонент ОБЯЗАН быть объявлен здесь: необъявленный output всегда пуст,
+      # и build-джоба молча skipped навсегда.
+      backend: ${{ steps.changes.outputs.backend }}
+      frontend: ${{ steps.changes.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare Docker build inputs
+        id: changes
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_BEFORE_SHA: ${{ github.event.before }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .ci/changes.py
+
   test:
     name: Run tests
     # Метка раннеров с dockerd; полный образ catthehacker — на «голых» ubuntu-latest может не оказаться dotnet-зависимостей
@@ -120,97 +146,155 @@ jobs:
             tests/**/TestResults/**/*.trx
           retention-days: 30
 
-  build:
-    name: Build and push ${{ matrix.image }} image
-    needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+  build-backend:
+    name: Build and push backend image
+    needs: [changes, test]
+    if: needs.changes.outputs.backend == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: musicclub-ci
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
     timeout-minutes: 30
-    strategy:
-      matrix:
-        image: [ backend, frontend ]
-    env:
-      IMAGE: git.cu3rd.ru/${{ github.repository_owner }}/musicclub-${{ matrix.image }}
-
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          persist-credentials: false
       # Драйвер docker: сборка идёт в dockerd раннера, слои кэшируются на его томе между запусками
       - uses: docker/setup-buildx-action@v3
         with:
           driver: docker
-
       - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ vars.REGISTRY_USER }}
           password: ${{ secrets.REGISTRY_TOKEN }}
-
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/${{ matrix.image }}/Dockerfile
+          file: docker/backend/Dockerfile
           push: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/musicclub-backend:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  build-frontend:
+    name: Build and push frontend image
+    needs: [changes, test]
+    if: needs.changes.outputs.frontend == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: musicclub-ci
+    container:
+      image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ vars.REGISTRY_USER }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/frontend/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/musicclub-frontend:${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
 
   deploy-dev:
-    name: Deploy to dev
-    needs: build
+    name: Deliver to dev (self-service)
+    needs: [changes, test, build-backend, build-frontend]
+    # always() нужен, чтобы skipped у неизменившегося образа не блокировал доставку другого.
+    if: >-
+      always() && !cancelled() &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/master' &&
+      needs.changes.result == 'success' && needs.test.result == 'success' &&
+      (needs.build-backend.result == 'success' || needs.build-frontend.result == 'success')
     runs-on: musicclub-ci
+    # Подтверждает происхождение доставки: без OIDC каждая доставка ушла бы на ревью SRE.
+    enable-openid-connect: true
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
-    timeout-minutes: 15
+    timeout-minutes: 40
     concurrency:
-      group: deploy-dev
+      group: deliver-dev
       cancel-in-progress: false
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      - name: Deliver backend to dev
+        if: needs.build-backend.result == 'success'
+        uses: https://git.cu3rd.ru/cu3rd/self-service/actions/deploy@master
         with:
-          path: source
-          persist-credentials: false
-
-      - name: Checkout homelab
-        uses: actions/checkout@v4
+          project: musicclub
+          environment: dev
+          app: backend
+          tag: ${{ github.sha }}
+          secrets-json: ${{ toJSON(secrets) }}
+          variables-json: ${{ toJSON(vars) }}
+      - name: Deliver frontend to dev
+        if: needs.build-frontend.result == 'success'
+        uses: https://git.cu3rd.ru/cu3rd/self-service/actions/deploy@master
         with:
-          github-server-url: https://github.com
-          repository: pxc1984/homelab
-          ssh-key: ${{ secrets.HOMELAB_DEPLOY_KEY }}
-          path: homelab
-
-      - name: Publish dev image tags to GitOps
-        run: source/scripts/deploy-images.sh homelab dev "${{ github.sha }}"
+          project: musicclub
+          environment: dev
+          app: frontend
+          tag: ${{ github.sha }}
+          secrets-json: ${{ toJSON(secrets) }}
+          variables-json: ${{ toJSON(vars) }}
 
   deploy-prod:
-    name: Deploy to prod
-    needs: deploy-dev
-    if: github.event_name == 'workflow_dispatch' && (inputs.deploy_prod == true || inputs.deploy_prod == 'true')
+    name: Deliver to prod (self-service)
+    needs: [deploy-dev]
+    if: >-
+      always() && !cancelled() &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.deploy_prod == true || inputs.deploy_prod == 'true') &&
+      needs.deploy-dev.result == 'success'
     runs-on: musicclub-ci
+    enable-openid-connect: true
     container:
       image: ghcr.io/catthehacker/ubuntu@sha256:62d572b92f9f32d3427b6d220ad1f9dca9c7b6ffad37d295425037dbff78abaf
-    timeout-minutes: 15
+    timeout-minutes: 40
     concurrency:
-      group: deploy-prod
+      group: deliver-prod
       cancel-in-progress: false
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      # Ручной прогон на уже собранном коммите: доставляем только те образы,
+      # которые реально лежат в реестре под этим sha.
+      - name: Check published images for this commit
+        id: images
+        shell: bash
+        run: |
+          for app in backend frontend; do
+            if docker buildx imagetools inspect "$REGISTRY/${{ github.repository_owner }}/musicclub-$app:${{ github.sha }}" >/dev/null 2>&1; then
+              echo "$app=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::image musicclub-$app:${{ github.sha }} is not published; skipping"
+              echo "$app=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+      - name: Deliver backend to prod
+        if: steps.images.outputs.backend == 'true'
+        uses: https://git.cu3rd.ru/cu3rd/self-service/actions/deploy@master
         with:
-          path: source
-          persist-credentials: false
-
-      - name: Checkout homelab
-        uses: actions/checkout@v4
+          project: musicclub
+          environment: prod
+          app: backend
+          tag: ${{ github.sha }}
+          secrets-json: ${{ toJSON(secrets) }}
+          variables-json: ${{ toJSON(vars) }}
+      - name: Deliver frontend to prod
+        if: steps.images.outputs.frontend == 'true'
+        uses: https://git.cu3rd.ru/cu3rd/self-service/actions/deploy@master
         with:
-          github-server-url: https://github.com
-          repository: pxc1984/homelab
-          ssh-key: ${{ secrets.HOMELAB_DEPLOY_KEY }}
-          path: homelab
-
-      - name: Publish prod image tags to GitOps
-        run: source/scripts/deploy-images.sh homelab prod "${{ github.sha }}"
+          project: musicclub
+          environment: prod
+          app: frontend
+          tag: ${{ github.sha }}
+          secrets-json: ${{ toJSON(secrets) }}
+          variables-json: ${{ toJSON(vars) }}
