@@ -17,6 +17,14 @@ public sealed class YandexCookieJar
     private const string DomainFilter = "yandex";
     private const string DefaultPath = "/";
 
+    // Дефолтный CookieContainer держит всего 20 cookies на домен, а живой набор Яндекса — 25–30
+    // (Session_id, sessionid2, sessar, L, yandex_login, _yasc, yandex_expboxes...). С дефолтом
+    // контейнер вытеснял авторизационные cookies: файл сохранялся без Session_id, и сессия «умирала»
+    // без шанса на продление.
+    private const int ContainerCapacity = 300;
+    private const int PerDomainCapacity = 200;
+    private const int MaxCookieSize = 8192;
+
     private readonly CookieContainer _container;
 
     private YandexCookieJar(CookieContainer container)
@@ -27,7 +35,7 @@ public sealed class YandexCookieJar
     /// <summary>Загружает cookies из строки файла/конфига (формат заголовка <c>Cookie</c>).</summary>
     public static YandexCookieJar FromCookieFile(string? cookieFileContent)
     {
-        var container = new CookieContainer();
+        var container = new CookieContainer(ContainerCapacity, PerDomainCapacity, MaxCookieSize);
 
         foreach (var (name, value) in ParseCookieHeader(cookieFileContent))
             try
