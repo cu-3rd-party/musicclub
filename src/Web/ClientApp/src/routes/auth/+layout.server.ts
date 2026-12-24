@@ -1,8 +1,11 @@
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import type { LayoutServerLoad } from "./$types";
 
-const BG_DIR = "static/bg";
+// В dev статика лежит в static/, в проде adapter-node кладёт её в build/client/ —
+// поэтому каталог фонов ищем по обоим путям, а не хардкодим относительный "static/bg".
+const BG_DIR_CANDIDATES = ["static/bg", "build/client/bg"];
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif"]);
 
 async function* walk(dir: string): AsyncGenerator<string> {
@@ -17,22 +20,35 @@ async function* walk(dir: string): AsyncGenerator<string> {
 }
 
 const toPublicPath = (path: string) =>
-    "/" + path.replace(/\\/g, "/").replace(/^static\//, "");
+    "/" + path.replace(/\\/g, "/").replace(/^static\//, "").replace(/^build\/client\//, "");
+
 let bgImagesCache: Promise<string[]> | undefined;
 
+async function collectBgImages(): Promise<string[]> {
+    const dir = BG_DIR_CANDIDATES.find((candidate) => existsSync(candidate));
+    if (!dir) {
+        // Фон — украшение страницы входа: без него логин обязан работать.
+        console.warn(`[auth] каталог фонов не найден (искали: ${BG_DIR_CANDIDATES.join(", ")})`);
+        return [];
+    }
+
+    const images: string[] = [];
+    for await (const path of walk(dir)) {
+        images.push(toPublicPath(path));
+    }
+    return images;
+}
+
 function getBgImages(): Promise<string[]> {
-    return (bgImagesCache ??= (async () => {
-        const images: string[] = [];
-        for await (const path of walk(BG_DIR)) {
-            images.push(toPublicPath(path));
-        }
-        return images;
-    })());
+    return (bgImagesCache ??= collectBgImages().catch((error) => {
+        console.error("[auth] не удалось прочитать каталог фонов", error);
+        return [];
+    }));
 }
 
 export const load: LayoutServerLoad = async () => {
     const bgImages = await getBgImages();
     return {
-        bgImage: bgImages[Math.floor(Math.random() * bgImages.length)],
+        bgImage: bgImages.length > 0 ? bgImages[Math.floor(Math.random() * bgImages.length)] : undefined,
     };
 };
