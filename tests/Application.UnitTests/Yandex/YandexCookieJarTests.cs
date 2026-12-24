@@ -173,4 +173,22 @@ public class YandexCookieJarTests
         jar.HasCookie("foreign").ShouldBeTrue();
         jar.ToCookieFile().ShouldNotContain("foreign");
     }
+
+    [Test]
+    public void FromCookieFile_RealYandexSetKeepsSessionId_DespiteDefaultPerDomainCapacityOf20()
+    {
+        // Живой набор Яндекса — около 30 cookies на одном домене, дефолтный CookieContainer держит 20
+        // и вытесняет Session_id: сессия после сохранения файла «умирала» без возможности продления
+        var pairs = Enumerable.Range(0, 29).Select(i => $"extra{i:D2}=v{i}").ToList();
+        pairs.Insert(3, "Session_id=3:1798146755.5.0.1765451757152:_zDAVQ:ed7d.1.2:1|1130000069820670.-1");
+        pairs.Insert(4, "sessionid2=3:1798146755.5.0.1765451757152:_zDAVQ:ed7d.1.2:1|1130000069820670.-1");
+        pairs.Insert(5, "L=YSxIREIAcml4BX5GVFh+YHVkXF9EQVRRPRYQZChTNzA9PnM3JQAZISQFOSgJOA0XGx4gQhkhNypHCAw=.");
+
+        var jar = YandexCookieJar.FromCookieFile(string.Join("; ", pairs));
+
+        jar.HasCookie("Session_id").ShouldBeTrue();
+        jar.HasCookie("sessionid2").ShouldBeTrue();
+        jar.HasCookie("L").ShouldBeTrue();
+        jar.ToCookieFile().Split("; ").Length.ShouldBe(32);
+    }
 }
