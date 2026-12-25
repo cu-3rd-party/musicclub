@@ -10,7 +10,8 @@
         "format": "prettier --write .",
         "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json && prettier --check . && eslint src",
         "test": "node --experimental-strip-types --test tests/*.test.ts",
-        "lint": "eslint src"
+        "lint": "eslint src",
+        "harness": "vite --config vite.harness.config.ts"
     },
     "dependencies": {
         "@fontsource-variable/geist": "^5.2.9",
