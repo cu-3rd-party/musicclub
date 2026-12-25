@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>граф: компонент</title>
+        <style>
+            :root {
+                color-scheme: dark;
+                --background: #0d0f10;
+                --foreground: #e8e9ea;
+                --muted-foreground: #8b9198;
+                --border: #2b3035;
+                --card: #121517;
+                --accent: #e8e9ea;
+            }
+            html,
+            body {
+                margin: 0;
+                background: #0b0d0e;
+                color: var(--foreground);
+                font: 400 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+            }
+            #root {
+                width: 960px;
+                margin: 16px;
+            }
+            .recap-card {
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 16px;
+                background: var(--card);
+            }
+            #err {
+                width: 960px;
+                margin: 16px;
+                color: #d88;
+                font: 12px/1.4 ui-monospace, monospace;
+                white-space: pre-wrap;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="root"></div>
+        <pre id="err"></pre>
+        <script type="module" src="./component-main.ts"></script>
+    </body>
+</html>
