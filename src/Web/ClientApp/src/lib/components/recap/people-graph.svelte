@@ -1,9 +1,23 @@
 <script lang="ts">
-    import {onDestroy, onMount} from "svelte";
+    import {circle} from "$lib/recap/stories";
+    import {imageUrl} from "$lib/images";
+    import {onDestroy, onMount, tick} from "svelte";
     import type {RecapPeopleGraph} from "$lib/api/recap";
     import {isLowPowerDevice, prefersReducedMotion} from "$lib/recap/motion";
 
-    let {graph}: { graph: RecapPeopleGraph } = $props();
+    let {graph, viewerId}: { graph: RecapPeopleGraph; viewerId?: string } = $props();
+    let flat = $state(true);
+    async function showScene() {
+        flat = false;
+        await tick();
+        if (flat) return;
+        if (host && !started) void start();
+        scene?.resume();
+    }
+    function showCircle() {
+        flat = true;
+        scene?.pause();
+    }
 
     type Scene = { destroy: () => void; pause: () => void; resume: () => void };
     type Selection = { name: string; songs: number; neighbors: { name: string; weight: number }[] };
@@ -23,40 +37,21 @@
     const links = $derived(graph?.links ?? []);
     const isEmpty = $derived(nodes.length === 0);
 
-    // Топ-связи словами — фолбэк без WebGL и подсказка под графом.
-    const topPairs = $derived.by(() => {
-        const names = new Map(nodes.map((node) => [node.id, node.name]));
-        return links
-            .slice()
-            .sort((a, b) => b.weight - a.weight)
-            .slice(0, 5)
-            .map((link) => ({
-                a: names.get(link.source) ?? "?",
-                b: names.get(link.target) ?? "?",
-                weight: link.weight,
-            }));
-    });
-
     const topNeighbors = $derived((selection?.neighbors ?? []).slice(0, 5));
 
     onMount(() => {
-        if (!host || isEmpty) return;
-
+        if (isEmpty || !host || window.matchMedia("(max-width: 760px), (pointer: coarse)").matches) return;
+        flat = false;
         if (!("IntersectionObserver" in window)) {
             void start();
             return;
         }
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                if (!entries.some((entry) => entry.isIntersecting)) return;
-                observer.disconnect();
-                void start();
-            },
-            {rootMargin: "200px 0px"},
-        );
+        const observer = new IntersectionObserver(entries => {
+            if (flat || !entries.some(entry => entry.isIntersecting)) return;
+            observer.disconnect();
+            void start();
+        }, {rootMargin: "200px 0px"});
         observer.observe(host);
-
         return () => observer.disconnect();
     });
 
@@ -74,6 +69,7 @@
             // WebGL нет — не грузим библиотеку вовсе и показываем текст.
             if (!hasWebgl()) {
                 status = "fallback";
+                flat = true;
                 return;
             }
 
@@ -93,9 +89,11 @@
                     },
                 },
             );
+            if (flat) scene.pause();
             status = "ready";
         } catch {
             status = "fallback";
+            flat = true;
         }
     }
 
@@ -127,25 +125,26 @@
 
     {#if isEmpty}
         <p class="text-muted-foreground mt-3 text-sm">В этом году ещё никто не играл — граф пуст.</p>
-    {:else if status === "fallback"}
-        <p class="text-muted-foreground mt-3 text-xs">3D не завёлся на этом устройстве — вот сильнейшие связи словами.</p>
-        <ol class="mt-2 space-y-1.5">
-            {#each topPairs as pair, index (index)}
-                <li class="flex items-baseline justify-between gap-3 text-sm">
-                    <span class="truncate">{pair.a} — {pair.b}</span>
-                    <span class="text-muted-foreground shrink-0 tabular-nums">{pair.weight}</span>
-                </li>
-            {/each}
-        </ol>
     {:else}
+        {#if status !== "fallback"}
+            <div class="mc-mode">
+                <button type="button" aria-pressed={flat} onclick={showCircle}>Связи</button>
+                <button type="button" aria-pressed={!flat} onclick={showScene}>3D</button>
+            </div>
+        {/if}
+        {#if flat}
+            <div class="mc-flat" use:circle={{graph, viewerId, avatar: imageUrl}}></div>
+        {/if}
+        <div hidden={flat}>
         <div class="graph-shell mt-3" bind:this={host} role="img" aria-label="Граф участников клуба по общим песням">
             {#if status !== "ready"}
                 <p class="graph-placeholder">собираем граф…</p>
             {/if}
         </div>
+        </div>
     {/if}
 
-    <div class="graph-caption">
+    <div class="graph-caption" hidden={flat}>
         {#if selection}
             <p class="text-sm">
                 {selection.name}
@@ -156,9 +155,9 @@
                     {topNeighbors.map((neighbor) => `${neighbor.name} ${neighbor.weight}`).join(" · ")}
                 </p>
             {:else}
-                <p class="text-muted-foreground text-xs">общих песен нет — человек играл один</p>
+                <p class="text-muted-foreground text-xs">в этом графе нет общих песен</p>
             {/if}
-        {:else if !isEmpty && status !== "fallback"}
+        {:else if !flat && !isEmpty && status !== "fallback"}
             <p class="text-muted-foreground text-xs">тяни мышью — вращение, колесо — зум; клик по человеку — его связи</p>
         {/if}
     </div>

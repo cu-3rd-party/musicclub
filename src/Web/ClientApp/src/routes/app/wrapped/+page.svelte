@@ -4,7 +4,8 @@
     import {resolve} from "$app/paths";
     import {Avatar, AvatarFallback, AvatarImage} from "$lib/components/ui/avatar";
     import CountUp from "$lib/components/bits/count-up.svelte";
-    import BlurText from "$lib/components/bits/blur-text.svelte";
+    import {stories} from "$lib/recap/stories";
+    import "$lib/recap/stories.css";
     import RehearsalHours from "$lib/components/recap/rehearsal-hours.svelte";
     import {getClubRecap, getMyRecap, type RecapClub, type RecapMe} from "$lib/api/recap";
     import {authState} from "$lib/auth/store";
@@ -18,7 +19,7 @@
     const WEEKDAYS = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
     const MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
-    let year = $state(new Date().getFullYear());
+    let year = $state(new Date().getUTCFullYear());
     let me = $state<RecapMe | null>(null);
     let club = $state<RecapClub | null>(null);
     let loading = $state(false);
@@ -57,7 +58,7 @@
             return;
         }
 
-        year = new Date().getFullYear();
+        year = new Date().getUTCFullYear();
         const mode = motionMode();
         counters = mode.counters;
         effects = mode.effects;
@@ -70,6 +71,9 @@
         error = null;
         try {
             const [mine, common] = await Promise.all([getMyRecap(year), getClubRecap(year)]);
+            if (mine.year !== year || common.year !== year) {
+                throw new Error("Сервер вернул итоги за другой год");
+            }
             me = mine;
             club = common;
         } catch (err) {
@@ -107,8 +111,8 @@
     <title>Рекап {year} · Музклуб</title>
 </svelte:head>
 
-<div class="recap-root bg-background text-foreground snap-y snap-proximity h-full overflow-y-auto">
-    <div class="mx-auto w-full max-w-[26rem]">
+<div use:stories class="mc26 recap-root bg-background text-foreground snap-y snap-proximity h-full overflow-y-auto">
+    <div class="mc-track">
         {#if !ready || !recapAllowed}
             <!-- Рекап недоступен (или страница ещё не смонтирована): ничего не показываем -->
         {:else if loading}
@@ -132,9 +136,10 @@
             </section>
         {:else if me && club}
             <!-- Личные экраны -->
-            <section class="recap-screen snap-start">
+            <section class="recap-screen snap-start mc-cover">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-year"><b>{String(year).slice(0,2)}</b><b>{String(year).slice(2)}</b><i></i></div></div>
                 <div class="flex w-full flex-col items-start gap-6">
-                    <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">Музклуб · {year}</p>
+                    <p class="mc-brand">МузКлуб <i></i> Итоги {year}</p>
                     <div class="flex items-center gap-3">
                         <Avatar class="size-11">
                             <AvatarImage src={imageUrl(me.avatarUrl, {w: 96, h: 96, fit: "cover"})} alt=""/>
@@ -148,21 +153,18 @@
                         </div>
                     </div>
                     <div class="recap-hero">
-                        {#if effects}
-                            <BlurText text="Твой год" class="text-4xl font-semibold tracking-tight"/>
-                        {:else}
-                            <p class="text-4xl font-semibold tracking-tight">Твой год</p>
-                        {/if}
+                        <h1>Твой год</h1>
                     </div>
                     <p class="text-muted-foreground max-w-[22rem] text-sm">
-                        Личный рекап: песни, роли, соигроки. Дальше — сводка всего клуба.
+                        Твои песни, люди и репетиции.
                     </p>
-                    <p class="text-muted-foreground text-xs">листай вниз ↓</p>
+                    <p class="text-muted-foreground text-xs">Листай вниз ↓</p>
                 </div>
             </section>
 
             {#if isNewcomer}
-                <section class="recap-screen snap-start">
+                <section class="recap-screen snap-start mc-new">
+                    <div class="mc-art" aria-hidden="true"></div>
                     <div class="recap-reveal space-y-4" use:reveal={{disabled: !effects}}>
                         <h2 class="text-2xl font-semibold tracking-tight">Ты пока не в составе</h2>
                         <p class="text-muted-foreground text-sm">
@@ -175,7 +177,8 @@
                     </div>
                 </section>
             {:else}
-                <section class="recap-screen snap-start">
+                <section class="recap-screen snap-start mc-songs">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-album"><i></i><b>МузКлуб ЦУ</b></div></div>
                     <div class="recap-reveal space-y-3" use:reveal={{disabled: !effects}}>
                         <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">песни</p>
                         <div class="recap-hero items-end gap-3">
@@ -185,7 +188,7 @@
                                 <span class="recap-number">{me.songsTotal}</span>
                             {/if}
                             <span class="text-muted-foreground pb-2 text-sm">
-                                {songsWord(me.songsTotal)} в составе
+                                {songsWord(me.songsTotal)} в твоём репертуаре
                             </span>
                         </div>
                         {#if me.songsNewThisYear > 0}
@@ -195,7 +198,8 @@
                 </section>
 
                 {#if roles.length > 0}
-                    <section class="recap-screen snap-start">
+                    <section class="recap-screen snap-start mc-roles">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-wave"></div></div>
                         <div class="recap-reveal w-full space-y-5" use:reveal={{disabled: !effects}}>
                             <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">твои роли</p>
                             <ul class="space-y-3">
@@ -220,7 +224,8 @@
                 {/if}
 
                 {#if copilots.length > 0}
-                    <section class="recap-screen snap-start">
+                    <section class="recap-screen snap-start mc-people">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-pic"><i></i></div></div>
                         <div class="recap-reveal w-full space-y-5" use:reveal={{disabled: !effects}}>
                             <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">с кем играешь</p>
                             <ul class="space-y-3">
@@ -241,7 +246,8 @@
                 {/if}
 
                 {#if hasRoadie}
-                    <section class="recap-screen snap-start">
+                    <section class="recap-screen snap-start mc-roadie">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-tickets"><b>ROADIE</b><i></i></div></div>
                         <div class="recap-reveal w-full space-y-4" use:reveal={{disabled: !effects}}>
                             <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">роуди</p>
                             <div class="flex gap-10">
@@ -259,7 +265,8 @@
                 {/if}
 
                 {#if me.rehearsals}
-                    <section class="recap-screen snap-start">
+                    <section class="recap-screen snap-start mc-practice">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-tape"><b>REC ● {year}</b></div></div>
                         <div class="recap-reveal w-full space-y-3" use:reveal={{disabled: !effects}}>
                             <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">репетиции твоих песен</p>
                             <div class="recap-hero items-end gap-3">
@@ -287,7 +294,8 @@
                 {/if}
 
                 {#if me.debutSong}
-                    <section class="recap-screen snap-start">
+                    <section class="recap-screen snap-start mc-debut">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-pic"><i></i></div></div>
                         <div class="recap-reveal w-full space-y-2" use:reveal={{disabled: !effects}}>
                             <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">премьера года</p>
                             <p class="text-xl font-medium">{me.debutSong.title}</p>
@@ -298,7 +306,8 @@
                 {/if}
 
                 {#if me.rankTopPercent}
-                    <section class="recap-screen snap-start">
+                    <section class="recap-screen snap-start mc-rank">
+                    <div class="mc-art" aria-hidden="true"><div class="mc-star"></div></div>
                         <div class="recap-reveal space-y-3" use:reveal={{disabled: !effects}}>
                             <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">место в клубе</p>
                             <div class="recap-hero items-end gap-2">
@@ -317,10 +326,10 @@
             {/if}
 
             <!-- Клубная сводка -->
-            <div class="border-border mt-2 border-t px-6 pt-10 pb-16">
+            <div class="mc-club">
                 <div class="recap-reveal mb-8 space-y-2" use:reveal={{disabled: !effects}}>
-                    <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">клуб</p>
-                    <h2 class="text-2xl font-semibold tracking-tight">{year}: год клуба</h2>
+                    <p class="text-muted-foreground text-xs tracking-[0.2em] uppercase">МузКлуб ✳ {year}</p>
+                    <h2 class="text-2xl font-semibold tracking-tight">Год клуба</h2>
                 </div>
 
                 <dl class="recap-card recap-reveal grid grid-cols-2 gap-4" use:reveal={{disabled: !effects}}>
@@ -360,21 +369,20 @@
                     </p>
                 {/if}
 
-                <PeopleGraph graph={club.peopleGraph}/>
+                <PeopleGraph graph={club.peopleGraph} viewerId={$authState.user?.id}/>
 
                 <div class="recap-card recap-reveal mt-8" use:reveal={{disabled: !effects}}>
                     <p class="text-muted-foreground mb-3 text-xs">песни по месяцам</p>
-                    <div class="mt-3 flex h-20 items-end gap-1.5">
+                    <ol class="mc-months" aria-label="Количество песен по месяцам">
                         {#each club.months as month (month.month)}
-                            <div class="bg-foreground/70 flex-1"
-                                 style={`height:${Math.max(1, Math.round((month.count / monthMax) * 100))}%`}></div>
+                            <li>
+                                <span>{MONTHS[month.month - 1]}</span>
+                                <div style={`height:${(month.count / monthMax) * 100}%`}>
+                                    <b>{month.count}</b>
+                                </div>
+                            </li>
                         {/each}
-                    </div>
-                    <div class="mt-1 flex gap-1.5">
-                        {#each club.months as month (month.month)}
-                            <span class="text-muted-foreground flex-1 text-center text-[0.6rem]">{MONTHS[month.month - 1]}</span>
-                        {/each}
-                    </div>
+                    </ol>
                 </div>
 
                 {#if club.topArtists.length > 0}
