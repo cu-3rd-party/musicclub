@@ -268,6 +268,8 @@ export async function createPeopleScene(
     let current: SceneData = applyPlan(planFor(level), data);
     let adjacency = buildAdjacency(current);
     let nodeById = new Map<string, SceneNode>(current.nodes.map((node) => [node.id, node]));
+    /** id → индекс в текущей (уже отфильтрованной планом) раскладке. */
+    let indexById = new Map<string, number>(current.nodes.map((node, index) => [node.id, index]));
 
     const width = () => Math.max(1, host.clientWidth);
     const height = () => Math.max(1, host.clientHeight);
@@ -415,6 +417,42 @@ export async function createPeopleScene(
     let downY = 0;
     let downAt = 0;
 
+    /**
+     * Дистанция фокуса: вписываем в кадр выбранного и его соседей, а не весь клуб.
+     * У человека с десятком связей видна вся его компания, у одиночки камера подъезжает
+     * ближе; остальные остаются за кадром притушенными. Камеру после замера возвращаем
+     * как была — переезд считает `focusAnim` от исходной позы.
+     */
+    function focusDistance(target: THREE.Vector3, members: number[]): number {
+        const direction = camera.position.clone().sub(controls.target).normalize();
+        const savedPosition = camera.position.clone();
+        const savedQuaternion = camera.quaternion.clone();
+        const savedTarget = controls.target.clone();
+        let distance = Math.min(fitDistance, Math.max(controls.minDistance * 2, fitDistance * FOCUS_ZOOM));
+        const frame = 1 - (NODE_MAX_PX * 1.5) / Math.max(80, Math.min(width(), height()));
+
+        for (let pass = 0; pass < 6; pass++) {
+            camera.position.copy(target).addScaledVector(direction, distance);
+            camera.lookAt(target);
+            camera.updateMatrixWorld(true);
+            const extent = projectedExtent(members);
+            const reach = Math.max(extent.x, extent.y);
+            if (!(reach > 0.05)) break;
+            const next = Math.min(fitDistance, Math.max(controls.minDistance * 2, distance * (reach / frame)));
+            if (Math.abs(next - distance) < distance * 0.04) {
+                distance = next;
+                break;
+            }
+            distance = next;
+        }
+
+        camera.position.copy(savedPosition);
+        camera.quaternion.copy(savedQuaternion);
+        camera.updateMatrixWorld(true);
+        controls.target.copy(savedTarget);
+        return distance;
+    }
+
     /** Переезд камеры на выбранного: откуда, куда и когда начали. */
     let focusAnim: { from: THREE.Vector3; to: THREE.Vector3; fromDistance: number; toDistance: number; started: number } | null =
         null;
@@ -532,6 +570,7 @@ export async function createPeopleScene(
         current = applyPlan(plan, data);
         adjacency = buildAdjacency(current);
         nodeById = new Map(current.nodes.map((node) => [node.id, node]));
+        indexById = new Map(current.nodes.map((node, index) => [node.id, index]));
 
         const cell = plan.textureSize;
         const built = buildAtlas(current.nodes, cell);
@@ -1193,13 +1232,15 @@ export async function createPeopleScene(
      * Насколько облако выходит за кадр: 1 — самая крайняя точка ровно на краю.
      * Считаем по проекции центров плюс половина экранного размера кружка.
      */
-    function projectedExtent(): { x: number; y: number } {
+    function projectedExtent(members?: number[]): { x: number; y: number } {
         const halfWidth = Math.max(1, width() / 2);
         const halfHeight = Math.max(1, height() / 2);
         const vector = new THREE.Vector3();
+        const count = members ? members.length : simNodes.length;
         let x = 0;
         let y = 0;
-        for (let i = 0; i < simNodes.length; i++) {
+        for (let at = 0; at < count; at++) {
+            const i = members ? members[at] : at;
             const node = simNodes[i];
             vector.set(node.x ?? 0, node.y ?? 0, node.z ?? 0).project(camera);
             const halfPx = (sizesPx[i] ?? NODE_BASE_PX) / 2;
@@ -1324,11 +1365,16 @@ export async function createPeopleScene(
         highlightedLinks.fill(0);
         selectedIndex = -1;
 
+        const neighborIndices: number[] = [];
         if (id !== null) {
             const index = simNodes.findIndex((node) => node.id === id);
             selectedIndex = index;
             highlight.add(id);
-            for (const neighbor of adjacency.get(id) ?? []) highlight.add(neighbor.id);
+            for (const neighbor of adjacency.get(id) ?? []) {
+                highlight.add(neighbor.id);
+                const neighborIndex = indexById.get(neighbor.id);
+                if (neighborIndex !== undefined) neighborIndices.push(neighborIndex);
+            }
             for (let i = 0; i < simLinks.length; i++) {
                 const link = simLinks[i];
                 const source = (link.source as SimNode).id;
@@ -1347,7 +1393,8 @@ export async function createPeopleScene(
             const node = selectedIndex >= 0 ? simNodes[selectedIndex] : null;
             const to = node ? new THREE.Vector3(node.x ?? 0, node.y ?? 0, node.z ?? 0) : new THREE.Vector3(0, 0, 0);
             const fromDistance = camera.position.distanceTo(controls.target);
-            const toDistance = node ? Math.max(controls.minDistance, fitDistance * FOCUS_ZOOM) : fitDistance;
+            const members = node ? [selectedIndex, ...neighborIndices] : [];
+            const toDistance = node ? focusDistance(to, members) : fitDistance;
             if (options.reducedMotion) {
                 focusAnim = null;
                 const direction = camera.position.clone().sub(controls.target).normalize();
