@@ -16,10 +16,14 @@
             href="/favicon-16x16.png"
         />
         <script>
-            // Load Telegram Web App script only inside Telegram environment
+            // Load Telegram Web App script only inside Telegram environment.
+            // UA проверяем тоже: в некоторых клиентах launch-параметры в адресе
+            // появляются позже первого кадра, и одного location недостаточно.
             (function () {
                 var isTelegram =
                     window.TelegramWebviewProxy ||
+                    window.Telegram ||
+                    /Telegram/i.test(navigator.userAgent || "") ||
                     location.hash.indexOf("tgWebApp") !== -1 ||
                     location.search.indexOf("tgWebApp") !== -1;
                 if (isTelegram) {
