@@ -271,8 +271,16 @@ export async function createPeopleScene(
     /** id → индекс в текущей (уже отфильтрованной планом) раскладке. */
     let indexById = new Map<string, number>(current.nodes.map((node, index) => [node.id, index]));
 
-    const width = () => Math.max(1, host.clientWidth);
-    const height = () => Math.max(1, host.clientHeight);
+    // Размер полотна кэшируем: `clientWidth` в кадре и в pointermove — это чтение layout,
+    // а меняется он только в ResizeObserver.
+    let boxWidth = 1;
+    let boxHeight = 1;
+    const measureBox = () => {
+        boxWidth = Math.max(1, host.clientWidth);
+        boxHeight = Math.max(1, host.clientHeight);
+    };
+    const width = () => boxWidth;
+    const height = () => boxHeight;
 
     const renderer = new THREE.WebGLRenderer({
         antialias: false,
@@ -459,8 +467,11 @@ export async function createPeopleScene(
     /** Дистанция вписывания: к ней возвращаемся, когда выбор снят. */
     let fitDistance = 600;
 
+    measureBox();
+
     const resizeObserver = new ResizeObserver(() => {
         if (destroyed) return;
+        measureBox();
         renderer.setSize(width(), height(), false);
         camera.aspect = width() / height();
         camera.updateProjectionMatrix();
